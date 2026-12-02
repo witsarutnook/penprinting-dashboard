@@ -2,6 +2,39 @@
 
 > **อ่านไฟล์นี้ + [dashboard-v2.md](dashboard-v2.md) + [PATTERNS.md](PATTERNS.md) + [AUDIT-BACKLOG.md](AUDIT-BACKLOG.md) + [Tech-Roadmap-Status.md](../Tech-Roadmap-Status.md) + [migration-plan-apps-script-shrink.md](migration-plan-apps-script-shrink.md) ก่อนเริ่ม**
 >
+> **Session 2026-12-02 (Mac, session แยก "penprinting marketing web" — เว็บ marketing + photobook; ไม่แตะโค้ด dashboard) — 🌐 C: dependency + docs + audit รอบแรกของสองเว็บ ✅ live · B: SEO + เนื้อหา (ทำต่อใน session เดียวกัน — สถานะล่าสุดอยู่บรรทัดท้าย entry นี้)**
+>
+> **สิ่งที่ทำ** (คุณนุ๊กสั่งจาก /session-start: "C แล้ว B รวมถึงของ photobook ด้วย")
+> - **Dependency (ไม่ข้าม major)** — web [`9337c1b`](https://github.com/witsarutnook/penprinting-web/commit/9337c1b): next 15.5.19 → 15.5.29 · @sentry/nextjs 10.56 → 10.78 · react 19.2.7 → 19.3.1 · postcss ฯลฯ = advisories 24 → 8 (critical 3 → 0) + แก้ import `withSentryConfig` ที่ถูก deprecate · photobook [`e2a5fe4`](https://github.com/witsarutnook/penprintphotobook/commit/e2a5fe4): 17 → 3 (critical 2 → 0). ที่เหลือ = postcss 8.4.31 ที่ฝังใน Next 15 (แก้ได้ที่ Next 16) + glob ของตัวอัปโหลด source map ของ Sentry — เครื่องมือตอน build ที่อ่านเฉพาะไฟล์ของเรา
+> - **Audit รอบเต็มครั้งแรก** (penprinting-auditor ×2 คู่ขนาน, อ่านอย่างเดียว) — web 0C · 2H · 7M · 18L · photobook 0C · 1H · 8M · 18L. ปิดวันเดียวกัน High 3/3 · Medium 6 · Low 8 (เฉพาะข้อที่ไม่ต้องใช้ข้อมูลของเจ้าของ): web [`41717ef`](https://github.com/witsarutnook/penprinting-web/commit/41717ef) + [`55a6347`](https://github.com/witsarutnook/penprinting-web/commit/55a6347) · photobook [`f4fa48e`](https://github.com/witsarutnook/penprintphotobook/commit/f4fa48e) + [`689a0fa`](https://github.com/witsarutnook/penprintphotobook/commit/689a0fa). รายข้อทั้งหมดอยู่ใน [AUDIT-BACKLOG.md](AUDIT-BACKLOG.md) section "Audit round 2026-12-02 (web + photobook)"
+>   - ทั้งสองเว็บ: `robots.txt` บล็อก `/_next/` (CSS · JS · ฟอนต์ · รูปทุกรูป) → ถอดแล้ว
+>   - web: ลิงก์เสีย 5 จุดบน `/faq` (ตัวแปลงลิงก์จับ "PDF/X-1a" ฯลฯ) · title หน้าแรกแบบขึ้นต้นด้วย "โรงพิมพ์ขอนแก่น" ที่ตั้งใจไว้ตั้งแต่ พ.ค. ไม่เคยขึ้นจริง → ขึ้นแล้ว · หน้า 404 ภาษาไทย · security headers · เมนูมือถือโดนตัดแถวล่าง · FAQ / เมนูที่ปิดอยู่ยัง Tab เข้าได้
+>   - photobook: ข้อมูลโครงสร้าง FAQ + สินค้า ติดไปทุกหน้าจาก layout → ย้ายไปหน้าแรก · บทความ 2 ชิ้นอ้างคำพูดลูกค้า ("เข้าเล่มแน่น") ที่ไม่มีในรีวิวจริง → แก้ · `/reviews` เขียน "15 รีวิว" เหนือการ์ด 8 ใบ → แก้ข้อความ · หน้า 404 · repo ไม่มี CI → เพิ่ม · IndexNow ไม่เคยทำงานกับบทความใหม่ (path filter ไม่มี `content/`) → แก้
+>   - ทั้งสองเว็บ: IndexNow เลิก `sleep 90` → รอ deploy ของ commit นั้นสำเร็จก่อนส่ง · เวลาอ่านบทความนับตัวอักษรแทนคำ (ไทยไม่เว้นวรรค)
+> - **Docs** web [`18f7ee3`](https://github.com/witsarutnook/penprinting-web/commit/18f7ee3) · photobook [`88bf06e`](https://github.com/witsarutnook/penprintphotobook/commit/88bf06e) — CLAUDE.md ของสอง repo ตรงกับโค้ด (ตารางหน้า, source of truth, กติกาจาก audit) + README ที่ค้างสมัยก่อน launch
+>
+> **ยืนยันแล้ว / ยังไม่ยืนยัน**
+> - ✅ type-check + lint + build ทั้งสอง repo · Vercel deploy สำเร็จ (web `18f7ee3`, photobook `88bf06e`) · crawl ทุก URL ใน sitemap บนเว็บจริงหลัง deploy: 200 ครบ, ลิงก์เสีย 0 (ก่อนแก้ 5), structured data ตรงหน้า, headers ขึ้น, `robots.txt` ไม่มี `/_next/`, title หน้าแรกใหม่, 404 ภาษาไทย · CI + IndexNow ของสอง repo รันจริงเขียว (IndexNow รอ pending แล้วส่ง 18 / 11 URL ได้ 200)
+> - ✅ ดูในเบราว์เซอร์ (build ในเครื่อง): FAQ เปิด/ปิด + inert, เมนูมือถือ, "บริการอื่นๆ" 4 ใบ, checklist + โค้ดในบทความ, หน้า 404 สองเว็บ, `/reviews`, FAQ ของ guestbook
+> - ❌ ไม่ได้ดูในเบราว์เซอร์บนเว็บจริงหลัง deploy (ตรวจด้วย curl / crawl) · ❌ ไม่มีมือถือจริง / Android · ❌ Search Console ยังไม่ได้เช็คผลของ robots + structured data (Google ต้อง crawl ใหม่ก่อน) · ❌ PageSpeed (API เต็ม quota วันนี้)
+>
+> **⚠️ พบระหว่างทำ — กระทบมากกว่าสองเว็บนี้**: `next build` ล้มแบบสุ่มที่ `next/font` (`Cannot read properties of null (reading '1')`) เพราะ Google Fonts ตอบ stylesheet ของ **Anuphan** สองแบบสลับกัน แบบหนึ่ง Next 15 อ่านไม่ได้. ในเครื่องล้ม 2 จาก ~9 build; Vercel ผ่านทั้ง 2 ครั้งวันนี้ (ยังไม่รู้ว่า Vercel โดนหรือไม่). build ล้ม = production ค้างเวอร์ชันเดิม ไม่พัง แต่ deploy ไม่ขึ้น. **ยังไม่ได้เช็คว่า dashboard / calc / cards โหลด Anuphan แบบเดียวกันหรือไม่.** ถ้า Vercel ล้มด้วย error นี้ → push commit ว่างเพื่อ build ใหม่. ทางแก้ถาวร = เก็บไฟล์ฟอนต์ใน repo (`next/font/local`) — เปิดเป็น WEB-M8
+>
+> **👉 รอคุณนุ๊กตัดสิน / ให้ข้อมูล (สองเว็บนี้)**
+> 1. **photobook — ระยะเวลาทำ**: FAQ บอก "ออกแบบ 3-5 วัน + พิมพ์และจัดส่ง 5-7 วัน รวม 7-10 วัน" (บวกจริง 8-12) · หน้าขนาดบอก "พิมพ์ + ส่ง 7-10 วัน" → ตัวเลขจริงคืออะไร
+> 2. **photobook — "เริ่มต้นที่ 50 หน้า"** อยู่ที่ landing จุดเดียว หน้าอื่นพูดเป็นจำนวนรูป → คิดเพิ่ม 35 บาท/หน้า เริ่มที่หน้าที่เท่าไร
+> 3. **photobook — เมนูบนมือถือ** ไม่มี (เหลือโลโก้ + Order) → อยากได้แบบไหน
+> 4. **photobook — นโยบายความเป็นส่วนตัว** ไม่มี ทั้งที่โหลด GTM → ทำหน้าเอง หรือลิงก์ไปของ penprinting.co
+> 5. **photobook — คะแนนรีวิวใน structured data** (96% จาก Facebook) ผู้ตรวจว่าขัดกฎ review snippet ของ Google → ถอดออกหรือคงไว้ (เป็นการกลับการตัดสินของ 06-13)
+> 6. **web — นโยบายความเป็นส่วนตัวไม่ตรงกับที่เว็บโหลดจริง** (Google Ads conversion, Sentry, FlipBuilder ไม่ได้ระบุ) → เพิ่มข้อความ + จะทำ banner ยินยอมหรือไม่
+> 7. **web — ตัวเลขขัดกันระหว่างหน้า**: ค่าเพลท 1,000-4,000 vs 1,000-1,500 บาท/สี · ปกแข็ง 7-15 vs 5-10 วัน · งานมาตรฐาน 3-5 vs 3-7 วัน · "คำนวณราคาออนไลน์" ที่ไม่มีลิงก์ไปเครื่องคำนวณ
+> 8. ของเล็ก: photobook "Est. 2018" vs รีวิวปี 2017 · เลขที่ "2/1" (photobook) vs "2" (เว็บหลัก) · ยังเขียน "Kerry" · web: ชื่อคู่บ่าวสาวใน `/portfolio` ได้รับความยินยอมหรือยัง
+> 9. **ฟอนต์ Anuphan / build ล้มสุ่ม** (ย่อหน้า ⚠️ ข้างบน) — จะให้ย้ายไปเก็บไฟล์ฟอนต์ใน repo หรือไม่ และจะทำกี่โปรเจกต์
+>
+> **Lessons**: (1) audit รอบเต็มครั้งแรกของ repo ที่ผ่านแต่ review รายงาน เจอ High ที่อยู่มาตั้งแต่วันแรก (`robots.txt`) — ตัวตรวจรายงานไม่มีใครเปิด robots อีกเลยหลังเขียนครั้งแรก · (2) สคริปต์ crawl ทุก URL ใน sitemap + เช็คทุกลิงก์/รูป ใช้เวลาเขียน 10 นาที เจอ High ข้อ 2 เองก่อนผู้ตรวจรายงาน และเป็นตัวพิสูจน์ก่อน/หลังบนเว็บจริง (เก็บไว้ที่ scratchpad ของ session — ควรย้ายเข้า repo ถ้าจะใช้ซ้ำ) · (3) build ล้มหลังแก้โค้ด 1 บรรทัด ≠ บรรทัดนั้นทำพัง: อ่านบรรทัดที่ throw แล้ว curl ต้นทางซ้ำ 3 ครั้ง เห็นคำตอบสองแบบ = ปัจจัยภายนอก · (4) แท็บที่ไม่ได้อยู่หน้าในเบราว์เซอร์ของ Claude ไม่เดิน CSS transition — เมนูดูเหมือนไม่เปิดทั้งที่ state ถูก ต้อง front แท็บก่อนตัดสิน (ต่อจาก memory เรื่อง hidden tab)
+>
+> **สถานะงาน B ณ ตอนเขียน entry นี้**: เก็บข้อมูล on-page ครบ (title / description / h1 / JSON-LD / ลิงก์ / รูป ของ 29 URL) · Search Console 3 เดือนล่าสุดของ `penprinting.co` (รวม subdomain): 225 คลิก · 7.76K ครั้งที่แสดง · อันดับเฉลี่ย 5.9 · คำค้นบนสุด "โรงพิมพ์ขอนแก่น" 11 คลิก / 338 ครั้ง — ยังไม่ได้ไล่รายคำค้น / รายหน้า · ยังไม่ได้เขียนบทความใหม่ · ยังไม่ได้ทำ OG cards (WEB-M5), sitemap lastmod (WEB-L7), og:title (WEB-L14)
+>
 > **Session 2026-11-28 (Mac, ต่อจาก 11/27 ใน session เดียวกัน) — 🔧 ปิด M1 · M2 · M5 + L23 · L24 ของรอบ audit · ✅ `/order` เติมช่อง PLATE จากช่างพิมพ์ (ขั้น `plate`) — live, รอลองในกลุ่ม LINE จริง**
 >
 > **สิ่งที่ทำ** (คุณนุ๊กสั่ง "แก้ M1 M2 M5 ต่อเลย" · TDD RED-first · tests 1807 → 1826 · ผู้ตรวจอิสระ 2 รอบ ไม่มีข้อใดเกิน Low)
