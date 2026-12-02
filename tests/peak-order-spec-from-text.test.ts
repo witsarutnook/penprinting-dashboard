@@ -120,6 +120,9 @@ const ROWS: Array<[string, string, SpecFields]> = [
   ['48 calendar: the ภู่ part (size, colour, paper, weight) written on one line — the first real /order after go-live',
     'ปฏิทินแขวน ขนาด 15x21 นิ้ว\nปฏิทินขนาดป้าย 15x21 นิ้ว พิมพ์ 4 สี\nกระดาษการ์ดอาร์ตหน้าเดียว 230 แกรม เคลือบเงา\nภู่ปฏิทิน ขนาด 7x15 นิ้ว พิมพ์ 4 สี กระดาษปอนด์ 55 แกรม\nเข้าหัวเหล็ก',
     { size: '15x21', sizeUnit: 'นิ้ว', paperInner: 'การ์ดอาร์ตหน้าเดียว 230 แกรม', innerColor: '4สี', coatGloss: true }],
+  ['49 the paper on a line of its own, with no "กระดาษ" before it — a real /order, 2026-11-30 (the paper field came out blank)',
+    'แผ่นพับไขมันพอกตับ A4\nอาร์ตมัน 120g',
+    { size: 'A4', paperInner: 'อาร์ตมัน 120g' }],
 ];
 
 describe('specFromText — real quotation lines', () => {
@@ -303,6 +306,176 @@ describe('specFromText — plausible wording that must not be misread', () => {
     ['zero-width space inside a phrase', 'พิมพ์ 4' + String.fromCharCode(0x200b) + 'สี', { innerColor: '4สี' }],
   ])('%s', (_name, d, expected) => {
     expect(specFromText(d).fields).toEqual(expected);
+  });
+});
+
+// The rule of row 49 (2026-12-02). A paper written with no "กระดาษ" before it only ever fills a blank:
+//   - the line opens (after a list mark) with อาร์ต / อาร์ตมัน / อาร์ตด้าน / อาร์ตการ์ด (also spelt อาร์ท),
+//     ปอนด์ or ถนอมสายตา, the weight comes right after that name, and nothing is joined on after it;
+//   - the job has no ปก / เนื้อใน / ภู่ / ไส้ part and no "ปก" at all (there, whose paper it is is a guess);
+//   - the rules above read no paper from the text;
+//   - no other line opens with a paper's name (those above, or คาร์บอน / ปรู๊ฟ / กล่องแป้ง), weight or not;
+//   - the text gives no weight but that paper's own.
+// The rows marked "review" come from two rounds of independent review (2026-12-02) of wider versions of the
+// rule, where they were wrong fills or lost fills: each is pinned to what the reader gave before the rule existed.
+describe('specFromText — a paper that opens a line, without "กระดาษ"', () => {
+  it.each<[string, string, SpecFields]>([
+    ['list mark "-"', 'แผ่นพับ A4\n- อาร์ตมัน 120g\n- พับ 3', { size: 'A4', paperInner: 'อาร์ตมัน 120g' }],
+    ['list mark "•"', 'ใบปลิว A5\n• อาร์ตมัน 120g', { size: 'A5', paperInner: 'อาร์ตมัน 120g' }],
+    ['list mark "*"', 'ใบปลิว A5\n* อาร์ตมัน 120g', { size: 'A5', paperInner: 'อาร์ตมัน 120g' }],
+    ['what follows the weight is read as usual', 'โปสเตอร์ A3\nอาร์ต 160 แกรม เคลือบเงา', { size: 'A3', paperInner: 'อาร์ต 160 แกรม', coatGloss: true }],
+    ['อาร์ท', 'ใบปลิว A5\nอาร์ท 120g', { size: 'A5', paperInner: 'อาร์ท 120g' }],
+    ['อาร์ทมัน', 'ใบปลิว A5\nอาร์ทมัน 120g', { size: 'A5', paperInner: 'อาร์ทมัน 120g' }],
+    ['อาร์ทการ์ด', 'ใบปลิว A5\nอาร์ทการ์ด 260 แกรม', { size: 'A5', paperInner: 'อาร์ทการ์ด 260 แกรม' }],
+    ['อาร์ตด้าน', 'ใบปลิว A5\nอาร์ตด้าน 160 แกรม', { size: 'A5', paperInner: 'อาร์ตด้าน 160 แกรม' }],
+    ['อาร์ตการ์ด', 'นามบัตร 9x5.5 ซม.\nอาร์ตการ์ด 260 แกรม เคลือบด้าน',
+      { size: '9x5.5', sizeUnit: 'ซม.', paperInner: 'อาร์ตการ์ด 260 แกรม', coatMatte: true }],
+    ['ปอนด์, then the colour', 'ใบปลิว A4\nปอนด์ 80 แกรม พิมพ์ 1 สี', { size: 'A4', paperInner: 'ปอนด์ 80 แกรม', innerColor: '1สี' }],
+    ['ถนอมสายตา', 'สมุด A5\nถนอมสายตา 75 แกรม', { size: 'A5', paperInner: 'ถนอมสายตา 75 แกรม' }],
+    ['unit กรัม', 'ใบปลิว A5\nอาร์ตมัน 120 กรัม', { size: 'A5', paperInner: 'อาร์ตมัน 120 กรัม' }],
+    ['unit gsm', 'ใบปลิว A5\nอาร์ตมัน 120gsm', { size: 'A5', paperInner: 'อาร์ตมัน 120gsm' }],
+    ['unit in upper case', 'ใบปลิว A5\nอาร์ตมัน 120 G', { size: 'A5', paperInner: 'อาร์ตมัน 120 G' }],
+    ['spacing is tidied', 'ใบปลิว A5\n  อาร์ตมัน    120g', { size: 'A5', paperInner: 'อาร์ตมัน 120g' }],
+    ['a quantity after the weight is not part of the paper', 'ใบปลิว A5\nอาร์ตมัน 120g 2,000 ใบ', { size: 'A5', paperInner: 'อาร์ตมัน 120g' }],
+    ['an alternative weight is copied along', 'ใบปลิว A5\nอาร์ตมัน 120g หรือ 160g', { size: 'A5', paperInner: 'อาร์ตมัน 120g หรือ 160g' }],
+    ['an alternative weight after a slash is copied along', 'ใบปลิว A5\nอาร์ตมัน 120g/160g', { size: 'A5', paperInner: 'อาร์ตมัน 120g/160g' }],
+    ['three weights are copied along', 'ใบปลิว A5\nอาร์ตมัน 120g หรือ 130g หรือ 160g', { size: 'A5', paperInner: 'อาร์ตมัน 120g หรือ 130g หรือ 160g' }],
+    ['a calendar with no ภู่ / ไส้ part', 'ปฏิทินแขวน 15x21 นิ้ว\nพิมพ์ 4 สี เข้าหัวเหล็ก\nอาร์ตการ์ด 230 แกรม',
+      { size: '15x21', sizeUnit: 'นิ้ว', paperInner: 'อาร์ตการ์ด 230 แกรม', innerColor: '4สี' }],
+    ['tab, no-break space and CRLF', 'ใบปลิว A5\r\n\tอาร์ตมัน' + String.fromCharCode(0xa0) + '120g', { size: 'A5', paperInner: 'อาร์ตมัน 120g' }],
+    ['zero-width space before the weight', 'ใบปลิว A5\nอาร์ตมัน' + String.fromCharCode(0x200b) + '120g', { size: 'A5', paperInner: 'อาร์ตมัน 120g' }],
+
+    // not a paper line: stays blank
+    ['no weight', 'ใบปลิว A5\nอาร์ตมัน', { size: 'A5' }],
+    ['no weight, then the colour', 'ใบปลิว A5\nปอนด์ พิมพ์ 1 สี', { size: 'A5', innerColor: '1สี' }],
+    ['"grams" is not a unit', 'ใบปลิว A5\nอาร์ตมัน 120 grams', { size: 'A5' }],
+    ['a one-digit number is not a weight', 'ใบปลิว A5\nอาร์ตมัน 5g', { size: 'A5' }],
+    ['a four-digit number is not a weight', 'ใบปลิว A5\nอาร์ตมัน 1200g', { size: 'A5' }],
+    ['an artwork fee', 'อาร์ตเวิร์ค ออกแบบ 2 หน้า', {}],
+    ['a count that is not a weight', 'ใบปลิว A5\nอาร์ตเวิร์คเดิม 100 ชุด', { size: 'A5' }],
+    ['not at the start of the line', 'แผ่นพับ A4 พิมพ์ 4 สี 2 หน้า อาร์ต 120g พับ 3', { size: 'A4', innerColor: '4สี' }],
+    ['glued to a word before it', 'ใบปลิว A5\nใช้อาร์ตมัน 120g', { size: 'A5' }],
+    ['numbered', 'ใบปลิว A5\n1. อาร์ตมัน 120g', { size: 'A5' }],
+    ['in a parenthesis', 'ใบปลิว A5\n(อาร์ตมัน 120g)', { size: 'A5' }],
+    ['after a plus', 'ใบปลิว A5\n+ อาร์ตมัน 120g', { size: 'A5' }],
+    ['review: the weight is not right after the name', 'นามบัตร 9x5.5 ซม.\nอาร์ตการ์ด 2 หน้า 300g', { size: '9x5.5', sizeUnit: 'ซม.' }],
+    ['review: a count between the name and the weight', 'ใบปลิว A5\nอาร์ตมัน 1,000 ใบ 120g', { size: 'A5' }],
+    ['review: a note between the name and the weight', 'ใบปลิว A5\nอาร์ตมัน (เดิม 120g เปลี่ยนเป็น 160g)', { size: 'A5' }],
+    ['review: longer than a paper name', 'ใบปลิว A5\nอาร์ตมัน 120 แกรม หรือ 130 แกรม หรือ 160 แกรม หรือ 190 แกรม หรือ 210 แกรม', { size: 'A5' }],
+    ['review: a note in a parenthesis between the name and the weight', 'สมุด A5\nถนอมสายตา(จริงใจ AA) 75 แกรม', { size: 'A5' }],
+    ['review: a word between the name and the weight', 'กล่องเค้ก\nปอนด์ ครึ่ง 700 กรัม', {}],
+    ['review: the weight belongs to a paper named later on the line', 'ใบปลิว A5\nอาร์ตมัน หรือ ปอนด์ 80g', { size: 'A5' }],
+
+    // a name that is not one of those read
+    ['การ์ด can be the product', 'การ์ดเชิญ A5\nการ์ดขาว 300g', { size: 'A5' }],
+    ['การ์ด alone', 'นามบัตร\nการ์ด 300g', {}],
+    ['การ์ดอาร์ต', 'กล่อง\nการ์ดอาร์ต 230g', {}],
+    ['กล่องแป้ง', 'กล่อง\nกล่องแป้ง 270g', {}],
+    ['น้ำตาล can be the weight of a product', 'สติ๊กเกอร์ฉลาก\nน้ำตาล 250 กรัม', {}],
+    ['English "Art"', 'ใบปลิว A5\nArt 120g', { size: 'A5' }],
+    ['ปรู๊ฟ', 'ใบปลิว A5\nปรู๊ฟ 48 แกรม', { size: 'A5' }],
+    ['คาร์บอน', 'ใบปลิว A5\nคาร์บอน 55 แกรม', { size: 'A5' }],
+    ['a longer paper name than those read', 'กล่อง\nอาร์ตการ์ดหน้าเดียว 350 แกรม', {}],
+    ['review: a product whose name starts with ปอนด์', 'สติ๊กเกอร์ฉลาก\nปอนด์เค้กเนยสด 250 กรัม', {}],
+    ['review: a product whose name starts with อาร์ต', 'อาร์ตบุ๊ค A5 อาร์ตมัน 160g 40 หน้า', { size: 'A5' }],
+    ['review: a sentence that starts with อาร์ต', 'ใบปลิว A5 พิมพ์ 4 สี\nอาร์ตเวิร์คเดิม เปลี่ยนกระดาษเป็นอาร์ตมัน 120g', { size: 'A5', innerColor: '4สี' }],
+
+    // something joined on after the weight: more than this one paper
+    ['review: another paper offered after the weight', 'ใบปลิว A5\nอาร์ตมัน 120g หรือ อาร์ตการ์ด 210g', { size: 'A5' }],
+    ['another paper offered, with no weight of its own', 'ใบปลิว A5\nอาร์ตมัน 120g หรือ อาร์ตการ์ด', { size: 'A5' }],
+    ['another paper after a slash', 'ใบปลิว A5\nอาร์ตมัน 120g / อาร์ตการ์ด', { size: 'A5' }],
+    ['review: a second paper after a comma', 'บิล A5\nปอนด์ 55 แกรม, ปรู๊ฟ 48 แกรม', { size: 'A5' }],
+    ['a second paper after a comma, with no weight of its own', 'บิล A5\nปอนด์ 55 แกรม, ปรู๊ฟ', { size: 'A5' }],
+    ['review: a second paper after และ', 'บิลเงินสด A5 2 ชั้น\nปอนด์ 55 แกรม และ ปรู๊ฟ 48 แกรม', { size: 'A5' }],
+    ['a second paper after และ, with no weight of its own', 'บิล A5\nปอนด์ 55 แกรม และปรู๊ฟ', { size: 'A5' }],
+    ['review: a second part after a plus', 'การ์ดแต่งงานพร้อมซอง\nอาร์ตการ์ด 300 แกรม + ซองปอนด์ 100 แกรม', {}],
+    ['a second part after a plus, with no weight of its own', 'การ์ด\nอาร์ตการ์ด 300 แกรม + ซอง', {}],
+    ['review: a second part after "&"', 'การ์ด\nอาร์ตการ์ด 300 แกรม & ซอง', {}],
+
+    // another line opens with a paper's name, with no weight: left blank
+    ['another line is a paper name alone', 'ใบปลิว A5\nอาร์ต\nปอนด์ 70 แกรม', { size: 'A5' }],
+    ['another line opens with a paper name, then the colour', 'ใบปลิว A5\nปอนด์ พิมพ์ 1 สี\nอาร์ตมัน 120g', { size: 'A5', innerColor: '1สี' }],
+    ['review: another line names a paper that has no weight', 'ใบเสร็จ A5\nปอนด์ 55 แกรม\nคาร์บอน 2 ชั้น', { size: 'A5' }],
+    ['ปรู๊ฟ on another line', 'บิล A5\nปอนด์ 55 แกรม\nปรู๊ฟ', { size: 'A5' }],
+    ['review: ปรุ๊ฟ (the other spelling) on another line', 'บิล A5\nปอนด์ 55 แกรม\nปรุ๊ฟ', { size: 'A5' }],
+    ['กล่องแป้ง on another line', 'กล่อง\nอาร์ตการ์ด 300 แกรม\n- กล่องแป้งหลังเทา', {}],
+    ['a word that only starts with อาร์ต is not a paper line', 'อาร์ตเวิร์คลูกค้าส่งเอง\nอาร์ตมัน 120g', { paperInner: 'อาร์ตมัน 120g' }],
+
+    // another weight anywhere in the text: left blank
+    ['two papers, each opening a line', 'ใบปลิว A5\nอาร์ตมัน 120g\nปอนด์ 80g', { size: 'A5' }],
+    ['the same line written twice', 'ใบปลิว A5\nอาร์ตมัน 120g\nอาร์ตมัน 120g', { size: 'A5' }],
+    ['the same paper once as a choice and once alone', 'ใบปลิว A5\nอาร์ตมัน 120g หรือ อาร์ตการ์ด 210g\nอาร์ตมัน 120g', { size: 'A5' }],
+    ['review: the second line names a paper that is not read', 'บิลเงินสด A5 2 ชั้น\nปอนด์ 55 แกรม\nปรู๊ฟ 48 แกรม', { size: 'A5' }],
+    ['review: the second line names a paper that is not read (2)', 'ถุง\nอาร์ตมัน 120g\nน้ำตาล KI 185g', {}],
+    ['review: the second paper stands later on its line', 'บิลเงินสด A5\nปอนด์ 55 แกรม\n2 ชั้น สำเนาปรู๊ฟ 48 แกรม', { size: 'A5' }],
+    ['review: half a weight range', 'เมนู A3\nอาร์ตการ์ด 260g-300g', { size: 'A3' }],
+    ['review: a second weight on the line', 'ใบปลิว A5\nอาร์ตมัน 120g ไม่มี ใช้ 130g แทน', { size: 'A5' }],
+    ['a weight that is not a paper, on another line', 'สติ๊กเกอร์ฉลากน้ำพริก 100 กรัม\nอาร์ตมัน 120g', {}],
+    ['a weight with no name, on another line', 'แผ่นพับ A4 120g\nอาร์ตมัน 120g', { size: 'A4' }],
+    ['review: a weight with its unit in upper case, on another line', 'แผ่นพับ A4 120 G\nอาร์ตมัน 120g', { size: 'A4' }],
+    ['review: "กระดาษ" inside a product name, with its weight', 'ถุงกระดาษคราฟท์ 125 แกรม\nอาร์ตมัน 120g', {}],
+    ['review: the envelope has its own paper line', 'การ์ดแต่งงาน 5x7 นิ้ว อาร์ตการ์ด 300 แกรม พิมพ์ 4 สี\nซองขนาด 5.5x7.5 นิ้ว\nปอนด์ 100 แกรม', { innerColor: '4สี' }],
+    ['review: a book written without ปก / เนื้อใน', 'หนังสือ A5\n100 หน้า ปอนด์ 80 แกรม ขาวดำ\nอาร์ตการ์ด 260 แกรม 4 สี เคลือบด้าน\nไสกาว',
+      { size: 'A5', coatMatte: true, glue: true }],
+    ['review: parts named with other words', 'สมุดโน้ต A5\nหน้าปก\nอาร์ตการ์ด 300 แกรม\nข้างใน 80 แผ่น ถนอมสายตา 70 แกรม', { size: 'A5' }],
+    ['review: a calendar that does not say ปฏิทิน', 'วารสารแขวน\nป้าย 15x21 นิ้ว อาร์ตการ์ด 230 แกรม\nไส้ 7x15 นิ้ว\nปอนด์ 55 แกรม', {}],
+
+    // the rules above already read a paper: the result is theirs, as before
+    ['the same paper after "กระดาษ"', 'ใบปลิว A5 กระดาษอาร์ตมัน 120g\nอาร์ตมัน 120g', { size: 'A5', paperInner: 'อาร์ตมัน 120g' }],
+    ['review: the same paper after "กระดาษ", written another way', 'ใบปลิว A5 กระดาษอาร์ตมัน 120 แกรม\nอาร์ตมัน 120g', { size: 'A5', paperInner: 'อาร์ตมัน 120 แกรม' }],
+    ['another paper after "กระดาษ"', 'ใบปลิว A5 กระดาษอาร์ต 230g\nอาร์ตมัน 120g', { size: 'A5', paperInner: 'อาร์ต 230g' }],
+    ['another paper after "กระดาษ", with no weight', 'ใบปลิว A5\nกระดาษปอนด์\nอาร์ตมัน 120g', { size: 'A5', paperInner: 'ปอนด์' }],
+    ['review: the paper after "กระดาษ" on a line that starts with อาร์ต', 'อาร์ตบุ๊ค A5 กระดาษอาร์ตมัน 160g\nพิมพ์ 4 สี',
+      { size: 'A5', paperInner: 'อาร์ตมัน 160g', innerColor: '4สี' }],
+    ['review: the paper after "กระดาษ" on a line that starts with อาร์ต (2)', 'ใบปลิว A5 พิมพ์ 4 สี 2 หน้า\nอาร์ตเวิร์คเดิม กระดาษอาร์ตมัน 120g',
+      { size: 'A5', paperInner: 'อาร์ตมัน 120g', innerColor: '4สี' }],
+
+    // a job with parts, or any "ปก": nothing changes
+    ['under เนื้อใน', 'สมุด A5\nเนื้อใน 80 แผ่น\nปอนด์ 80 แกรม พิมพ์ 1 สี', { size: 'A5', innerColor: '1สี' }],
+    ['the line after a cover line', 'หนังสือ A4\nปกอาร์ต 230 แกรม พิมพ์ 4 สี\nปอนด์ 80 แกรม พิมพ์ 1 สี 100 หน้า',
+      { size: 'A4', paperCover: 'อาร์ต 230 แกรม', coverColor: '4สี' }],
+    ['"หน้าปก" opens no part, but the job has a cover', 'สมุดโน้ต A5\nหน้าปก\nอาร์ตการ์ด 300 แกรม', { size: 'A5' }],
+    ['"ปกอ่อน" opens no part, but the job has a cover', 'หนังสือ ปกอ่อน ขนาด A5\nปอนด์ 80 แกรม พิมพ์ 1 สี 200 หน้า', { size: 'A5', innerColor: '1สี' }],
+    ['review: any "ปก" blocks, "ปกติ" included (the price of a simple test)', 'ใบปลิว A5 ราคาปกติ\nอาร์ตมัน 120g', { size: 'A5' }],
+    ['review: the cover paper written before "ปก", under เนื้อใน', 'สมุดโน้ต A5\nเนื้อใน 80 แผ่น ปอนด์ 80 แกรม พิมพ์ 1 สี\nอาร์ตการ์ด 300 แกรม ปกพิมพ์ 4 สี เคลือบด้าน',
+      { size: 'A5', coverColor: '4สี', innerColor: '1สี', coatMatte: true }],
+    ['review: a cover line with no "ปก", under เนื้อใน', 'หนังสือ A5\nเนื้อใน 100 หน้า ขาวดำ\nอาร์ตการ์ด 260 แกรม พิมพ์ 4 สี เคลือบด้าน ไสกาว',
+      { size: 'A5', coatMatte: true, glue: true }],
+    ['review: "ทำปก" at the end of the line', 'สมุดโน้ต A5\nเนื้อใน 80 แผ่น พิมพ์ 1 สี\nอาร์ตการ์ด 300 แกรม ทำปก', { size: 'A5', innerColor: '1สี' }],
+    ['review: the inner paper stays when a cover paper line follows', 'หนังสือขนาด A4\nเนื้อในปอนด์ 80 แกรม พิมพ์ 1 สี 32 หน้า\nอาร์ตการ์ด 230 แกรม เคลือบด้าน พิมพ์ 4 สี\nเข้าเล่มไสกาว',
+      { size: 'A4', paperInner: 'ปอนด์ 80 แกรม', coatMatte: true, glue: true }],
+    ['review: the inner paper stays when an end-paper line follows', 'แคตตาล็อคขนาด 19x26 cm\nปกกระดาษอาร์ต 230g\nเนื้อในกระดาษปอนด์ 80g\nปอนด์ 100g ใบรองปก 2 แผ่น\nมุงหลังคา',
+      { size: '19x26', sizeUnit: 'ซม.', paperCover: 'อาร์ต 230g', paperInner: 'ปอนด์ 80g', saddle: true }],
+    ['calendar: under ไส้ it stays in the notes', 'ปฏิทินแขวน\nป้าย กระดาษอาร์ต 230g\nไส้ 7x15 นิ้ว\nปอนด์ 55 แกรม', { paperInner: 'อาร์ต 230g' }],
+    ['calendar: after ป้าย', 'ปฏิทินตั้งโต๊ะ\nไส้ 7x15 นิ้ว กระดาษปอนด์\nป้าย อาร์ต 230g', {}],
+    ['review: calendar — the ภู่ paper written before "ภู่"', 'ปฏิทินแขวน 15x21 นิ้ว\nป้าย กระดาษอาร์ตการ์ด 230 แกรม พิมพ์ 4 สี\nปอนด์ 55 แกรม ภู่ปฏิทิน 7x15 นิ้ว',
+      { size: '15x21', sizeUnit: 'นิ้ว', paperInner: 'อาร์ตการ์ด 230 แกรม', innerColor: '4สี' }],
+    ['review: calendar — the ไส้ paper written before "ไส้"', 'ปฏิทินแขวน 15x21 นิ้ว\nพิมพ์ 4 สี เข้าหัวเหล็ก\nปอนด์ 55 แกรม ไส้ปฏิทิน 12 แผ่น',
+      { size: '15x21', sizeUnit: 'นิ้ว', innerColor: '4สี' }],
+    ['calendar: the ไส้ paper on its own line before the ไส้ line', 'ปฏิทินแขวน 15x21 นิ้ว\nพิมพ์ 4 สี\nปอนด์ 55 แกรม\nไส้ปฏิทิน 12 แผ่น',
+      { size: '15x21', sizeUnit: 'นิ้ว', innerColor: '4สี' }],
+  ])('%s', (_name, d, expected) => {
+    expect(specFromText(d).fields).toEqual(expected);
+  });
+
+  it('the summary card shows the paper', () => {
+    expect(specFromText('แผ่นพับไขมันพอกตับ A4\nอาร์ตมัน 120g').summary).toBe('ขนาด A4 · อาร์ตมัน 120g');
+  });
+
+  it('a paper of 60 characters is read, one of 61 is not', () => {
+    const p60 = 'อาร์ตมัน 120g / 130g' + ' หรือ 130g'.repeat(4);
+    const p61 = 'อาร์ตมัน 120g / 130 g' + ' หรือ 130g'.repeat(4);
+    expect([Array.from(p60).length, Array.from(p61).length]).toEqual([60, 61]);
+    expect(specFromText('ใบปลิว A5\n' + p60).fields).toEqual({ size: 'A5', paperInner: p60 });
+    expect(specFromText('ใบปลิว A5\n' + p61).fields).toEqual({ size: 'A5' });
+  });
+
+  it('a line of nothing but spaces or digits is read at once', () => {
+    for (const text of [' '.repeat(3990), '\t'.repeat(3990), 'อาร์ต' + '1'.repeat(3990), 'อาร์ตมัน 120g' + '/130g'.repeat(700)]) {
+      const t0 = performance.now();
+      expect(specFromText(text).fields).toEqual({});
+      expect(performance.now() - t0).toBeLessThan(200);
+    }
   });
 });
 

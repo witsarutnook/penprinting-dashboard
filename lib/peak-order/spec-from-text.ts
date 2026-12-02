@@ -66,6 +66,13 @@ const WEIGHT = /\d{2,3}\s*(?:แกรม|กรัม|gsm|g)(?![a-z])/i;
 /** "… หรือ 260 แกรม", "…/260g": an alternative weight is copied along, never dropped. */
 const WEIGHT_MORE = /^\s*(?:หรือ|\/|,)\s*\d{2,3}\s*(?:แกรม|กรัม|gsm|g)(?![a-z])/i;
 
+/** Where a weight that ends at `end` really ends: every alternative weight written right after it is part of it. */
+function weightsEnd(text: string, end: number): number {
+  let at = end;
+  for (let more = WEIGHT_MORE.exec(text.slice(at)); more; more = WEIGHT_MORE.exec(text.slice(at))) at += more[0].length;
+  return at;
+}
+
 /**
  * The paper named at the start of `body`, as written; null when it is not a paper.
  * `named` = the body must start with a known paper word (no weight alone is enough).
@@ -75,15 +82,56 @@ function paperFrom(body: string, named: boolean): string | null {
   const stop = b.search(PAPER_STOP);
   if (stop >= 0) b = b.slice(0, stop);
   const w = WEIGHT.exec(b);
-  if (w) {
-    let end = w.index + w[0].length;
-    for (let more = WEIGHT_MORE.exec(b.slice(end)); more; more = WEIGHT_MORE.exec(b.slice(end))) end += more[0].length;
-    b = b.slice(0, end);
-  }
+  if (w) b = b.slice(0, weightsEnd(b, w.index + w[0].length));
   b = b.replace(/\s+/g, ' ').replace(/^[\s:：\-–]+/, '').trim();
   if (b === '' || Array.from(b).length > PAPER_MAX) return null;
   if (PAPER_WORD.test(b)) return b;
   return w && !named ? b : null;
+}
+
+/** A list mark at the start of a line (regex source). */
+const MARK = '[\\s\\-•*]*';
+/**
+ * The only papers read with no "กระดาษ" before them (regex source): อาร์ต, อาร์ตมัน, อาร์ตด้าน,
+ * อาร์ตการ์ด (also spelt อาร์ท), ปอนด์, ถนอมสายตา. Not การ์ด / น้ำตาล / art — those can be the product
+ * or a product's weight (the owner's decision, 2026-12-02). The one place these names are written.
+ */
+const BARE_NAMES = '(?:(?:อาร์ต|อาร์ท)(?:มัน|ด้าน|การ์ด)?|ปอนด์|ถนอมสายตา)';
+/**
+ * A line that opens (after a list mark) with one of those names and, right after the name, a weight:
+ * "อาร์ตมัน 120g" on a line of its own, seen in a real quotation (2026-11-30).
+ * Group 1: the list mark. The match ends where the weight ends.
+ */
+const BARE_LINE = new RegExp(`^(${MARK})${BARE_NAMES}\\s*${WEIGHT.source}`, 'i');
+/** Something joined on right after the weight ("… หรือ อาร์ตการ์ด", "…, ปรู๊ฟ", "… + ซอง"): more than this one paper. */
+const BARE_JOINED = /^\s*(?:หรือ|และ|[\/,+&])/;
+const WEIGHT_ALL = new RegExp(WEIGHT.source, 'gi');
+
+/** How many weights the text gives. */
+function weightCount(text: string): number {
+  return [...text.matchAll(WEIGHT_ALL)].length;
+}
+
+const OPENS_BARE_NAME = new RegExp(`^${MARK}${BARE_NAMES}`);
+const OPENS_OTHER_PAPER = new RegExp(`^${MARK}(?:คาร์บอน|ปรู๊ฟ|ปรุ๊ฟ|กล่องแป้ง)`);
+
+/**
+ * Does the line open (after a list mark) with a paper's name, weight or not? One of BARE_NAMES with
+ * no Thai letter right after it (อาร์ตเวิร์ค is no paper), or คาร์บอน / ปรู๊ฟ / ปรุ๊ฟ / กล่องแป้ง.
+ */
+function opensWithPaper(line: string): boolean {
+  const m = OPENS_BARE_NAME.exec(line);
+  return (m !== null && !isThai(line[m[0].length])) || OPENS_OTHER_PAPER.test(line);
+}
+
+/** The paper a line names without "กระดาษ", as written (with its alternative weights); null = not such a line. */
+function bareLine(line: string): string | null {
+  const m = BARE_LINE.exec(line);
+  if (!m) return null;
+  const end = weightsEnd(line, m[0].length);
+  if (BARE_JOINED.test(line.slice(end))) return null;
+  const paper = line.slice(m[1].length, end).replace(/\s+/g, ' ').trim();
+  return Array.from(paper).length > PAPER_MAX ? null : paper;
 }
 
 // ─── colour ─────────────────────────────────────────────────────────
@@ -385,6 +433,12 @@ function read(description: string): SpecFromText {
   /** What an unmarked line belongs to. A cover is its own line: the line after it belongs to no part. */
   let carry: Exclude<Where, 'cover'> = 'general';
   let sectioned = false;
+  /** A ปก / เนื้อใน / ภู่ / ไส้ part anywhere in the text. */
+  let structured = false;
+  /** The first line that names a paper without "กระดาษ" (bareLine). */
+  let bare: string | null = null;
+  /** How many lines open with a paper's name (opensWithPaper), weight or not. */
+  let paperLines = 0;
   lines.forEach((line) => {
     const hits: Array<{ start: number; end: number; next: Where }> = [];
     let state: Where = carry;
@@ -400,6 +454,11 @@ function read(description: string): SpecFromText {
       else continue; // any other ป้าย is ordinary text
       hits.push({ start: m.index, end: m.index + m[0].length, next });
       state = next;
+    }
+    if (hits.length > 0) structured = true;
+    else {
+      bare ??= bareLine(line);
+      if (opensWithPaper(line)) paperLines += 1;
     }
     const parts = hits.filter((h) => h.next === 'cover' || h.next === 'inner');
     if (parts.length > 0) {
@@ -436,6 +495,22 @@ function read(description: string): SpecFromText {
     take(line.length);
     main.push(masked);
   });
+
+  // A paper written without "กระดาษ" only ever fills a blank, and only when all of these hold:
+  // no part (in a book or a calendar which part it belongs to is a guess — so not even a "ปก" that
+  // opens none), no paper read by the rules above, no other line that opens with a paper's name,
+  // no weight in the text but that paper's own. (A second paper the reader has no way to see —
+  // an unknown name with no weight — still gets past these: AUDIT-BACKLOG L29.)
+  if (
+    bare !== null &&
+    !structured &&
+    !text.includes('ปก') &&
+    buckets.general.paper.size === 0 &&
+    paperLines === 1 &&
+    weightCount(text) === weightCount(bare)
+  ) {
+    buckets.general.paper.add(bare);
+  }
 
   const fields: SpecFields = {};
   readSize(main, fields);
