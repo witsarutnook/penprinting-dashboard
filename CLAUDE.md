@@ -16,7 +16,7 @@
 - **Next.js 15** (App Router) + React 19 + TypeScript + Tailwind 3 _(migrated 2026-06-20, soak-stable 2026-06-27)_
 - **Hosting**: Vercel auto-deploy ทุก `git push origin main`
 - **GitHub**: `witsarutnook/penprinting-dashboard` (private)
-- **Font**: Anuphan (Thai) + Inter (numerals) ผ่าน next/font/google
+- **Font**: Anuphan (Thai) + Inter (numerals) — **ไฟล์อยู่ใน repo** (`app/fonts/`, `next/font/local`; ย้ายจาก next/font/google 2026-12-03 เพราะ build ล้มแบบสุ่ม) — ดู `app/fonts/README.md`
 - **Brand**: accent `#c8553d`
 
 ## Auth & sessions

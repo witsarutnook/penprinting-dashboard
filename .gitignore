@@ -37,7 +37,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-app/fonts/
+# ฟอนต์ Geist ที่ create-next-app ทิ้งไว้ (ไม่มีโค้ดใช้) — ฟอนต์จริงของแอปใน app/fonts/ ต้อง commit
+app/fonts/Geist*.woff
 
 # eval runs (eval/pp-customer) — derived/bulk output stays out; _state.json + change.md are kept
 .claude/hillclimb/**/traces/

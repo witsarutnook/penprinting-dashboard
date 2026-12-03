@@ -2,6 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── ฟอนต์ — ไฟล์อยู่ใน app/fonts/ (ดู README.md ที่นั่น) ──────────────────────
+ * Fallback = Arial ปรับ metrics ให้ข้อความไม่กระโดดตอนฟอนต์จริงโหลดเสร็จ
+ * (ค่าเดียวกับที่ next/font/google เคยสร้างให้) */
+@font-face {
+  font-family: 'Anuphan Fallback';
+  src: local('Arial');
+  ascent-override: 101.32%;
+  descent-override: 27.18%;
+  line-gap-override: 0%;
+  size-adjust: 101.17%;
+}
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
+/* ตัวแปรที่ tailwind.config.ts ใช้ — ชื่อตระกูลจริง + fallback (ค่าเดียวกับที่ next/font/google
+ * เคยประกาศ). ประกาศที่ body เหมือนเดิม — className ของฟอนต์อยู่ที่ <body> มาตลอด */
+body {
+  --font-anuphan: 'Anuphan', 'Anuphan Fallback';
+  --font-inter: 'Inter', 'Inter Fallback';
+}
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;
