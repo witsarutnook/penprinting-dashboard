@@ -373,6 +373,13 @@ Pages NOT in the action's path list keep their warm 60s ISR cache → instant na
 
 > WP version history (v5.0 → v5.11) อยู่ใน [`monitoring.md` §10](../production-monitoring/monitoring.md). entries below are v2-specific milestones.
 
+### 🔤 ฟอนต์ Anuphan + Inter เก็บใน repo — build ไม่ต้องดึงจาก Google (2026-12-03, tests 2171→2171)
+- **ที่มา**: 2026-12-02 `next build` ล้มแบบสุ่มที่ `next/font/google` (Google Fonts ตอบ stylesheet ของ Anuphan สองแบบสลับกัน แบบหนึ่ง Next 15 อ่านไม่ได้) — กระทบทุกโปรเจกต์ที่ใช้ Anuphan. ทำพร้อมกัน 4 โปรเจกต์ (web · calc · cards · dashboard) จาก session ของเว็บ marketing
+- **สิ่งที่เปลี่ยน** ([`6790f14`](https://github.com/witsarutnook/penprinting-dashboard/commit/6790f14)): `app/fonts/` (11 ไฟล์ woff2 + `index.ts` + `README.md`) โหลดผ่าน `next/font/local` · `app/layout.tsx` ใช้ `fontVariables` · `app/globals.css` ประกาศ `Anuphan Fallback` / `Inter Fallback` เอง · `.gitignore` แคบจาก `app/fonts/` เป็น `app/fonts/Geist*.woff`
+- **ข้อที่ต้องคงไว้**: ชื่อตระกูลเป็น `Anuphan` / `Inter` ตรงตัว (ผ่าน `declarations`) — `/track`, หน้าพิมพ์ใบสั่งงาน และการ์ดติดตามงาน เขียน `font-family: Anuphan` ตรง ๆ · ลำดับ instance ใน `index.ts` ห้ามสลับ · ห้ามย้อนกลับไป `next/font/google`. รายละเอียดใน `app/fonts/README.md`
+- **การตรวจ**: @font-face ที่ build ได้ต่างจาก build เดิม 0 กฎ · วัดความกว้าง + ความสูงบรรทัดใน Chrome 224/224 จุดตรงกับ production ก่อนแก้ และวัดซ้ำบน production หลัง deploy ได้ค่าเดิม · ไฟล์ฟอนต์บนเว็บจริงตอบ 200, sha ตรงกับ repo · smoke หลัง deploy เขียว (`6790f14`) · คุณนุ๊กเปิดหน้ารายการใบสั่งงาน + หน้าพิมพ์ใบสั่งงานแล้วยืนยันว่าปกติ
+- **ยังไม่ได้ยืนยัน**: การ์ดติดตามงาน (`/orders/[id]/tracking-card`) ยังไม่มีใครเปิดดูหลังเปลี่ยน
+
 ### 🧾 `/order` อ่านกระดาษที่เขียนโดยไม่มีคำว่า "กระดาษ" · ขั้นเพลทยืนยันจากใบจริง (2026-12-02, tests 2059→2171)
 - **ที่มา**: คุณนุ๊กเลือกจาก /session-start ให้เช็คใบจาก `/order` หลังมีขั้นเพลท. สแกน #202611148–171 แบบอ่านอย่างเดียว (`/api/orders/raw` + `/api/audit`): ใบจาก `/order` ที่สร้างหลัง deploy 2 ใบ — #202611168 (ต้อม · เพลทใหม่ · ตัด 3) · #202611170 (ต้อม · เพลทเก่า · ตัด 3) ตรงตาราง. ทั้งสองถูกแก้ไขผ่านเว็บหลังสร้าง 1–5 นาที และแถวประวัติไม่เก็บว่าแก้ช่องไหน → ข้อมูลอย่างเดียวพิสูจน์ไม่ได้ว่า `/order` เป็นคนเติม; **คุณนุ๊ก (คนสร้างทั้งสองใบ) ยืนยัน: การ์ดเพลทขึ้น + ช่อง PLATE ติ๊กมาแล้วทั้งสองใบ**. ยังไม่มีใบจริงของ แป๋ · กราฟฟิกอย่างเดียว · เกมส์ / วล / กุ้ง · Outsource
 - **บั๊กที่คุณนุ๊กแจ้งต่อ**: ใบ #202611170 ช่องกระดาษไม่ถูกเติม. หมายเหตุของใบถูกแก้ไปแล้ว → อ่านข้อความเดิมจากหน้าใบเสนอราคา QO-20261100204 ใน Peak (คุณนุ๊กอนุญาต): `แผ่นพับไขมันพอกตับ A4` / `อาร์ตมัน 120g` — กระดาษอยู่บนบรรทัดของตัวเองโดยไม่มีคำว่า "กระดาษ"; ตัวอ่านอ่านกระดาษนอกส่วน ปก / เนื้อใน เฉพาะหลังคำนั้น (ทำซ้ำได้: ได้แค่ `ขนาด A4`)
