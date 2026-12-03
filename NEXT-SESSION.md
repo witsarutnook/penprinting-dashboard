@@ -2,6 +2,36 @@
 
 > **อ่านไฟล์นี้ + [dashboard-v2.md](dashboard-v2.md) + [PATTERNS.md](PATTERNS.md) + [AUDIT-BACKLOG.md](AUDIT-BACKLOG.md) + [Tech-Roadmap-Status.md](../Tech-Roadmap-Status.md) + [migration-plan-apps-script-shrink.md](migration-plan-apps-script-shrink.md) ก่อนเริ่ม**
 >
+> **Session 2026-12-03 (Mac, session "penprinting marketing web" ต่อจาก 12/02 — web + photobook + ฟอนต์ของ dashboard / calc / cards) — ✅ งาน "ข้อ 2" ครบทุกข้อ live: LCP มือถือของเว็บ 6.3 → 1.0 วินาที · ฟอนต์อยู่ใน repo ครบ 4 โปรเจกต์ (build ไม่ต้องต่อ Google) · โลโก้เป็นเส้น · icon · a11y ของ photobook · ผลงานจาก Facebook +3**
+>
+> **สิ่งที่ทำ** (คุณนุ๊กถาม "เหลือทำอะไรต่อ" → สั่ง "ทำข้อ 2 ทั้งหมดเลย" = ทุกข้อที่ทำได้โดยไม่ต้องรอคำตอบ)
+> - **LCP มือถือของหน้าแรก penprinting.co** [`6788ada`](https://github.com/witsarutnook/penprinting-web/commit/6788ada) — สาเหตุ: ย่อหน้าใน Hero อยู่ใน wrapper ที่เล่น entry animation เริ่มจาก `opacity: 0`; Chrome ไม่นับ element ที่ opacity 0 เป็น LCP จนจบ animation. แก้เป็น animation ที่ขยับอย่างเดียว. **PageSpeed มือถือบน production: Performance 71 → 95 · LCP 6.3 → 1.0 วินาที** (FCP 1.0 · TBT 210 ms · CLS 0)
+> - **ฟอนต์ Anuphan + Inter เข้า repo ครบ 4 โปรเจกต์** — web [`ff252fd`](https://github.com/witsarutnook/penprinting-web/commit/ff252fd) + [`c06bf9a`](https://github.com/witsarutnook/penprinting-web/commit/c06bf9a) · **dashboard [`6790f14`](https://github.com/witsarutnook/penprinting-dashboard/commit/6790f14)** · calc [`74e555a`](https://github.com/witsarutnook/penprinting-calc/commit/74e555a) + [`e7b5030`](https://github.com/witsarutnook/penprinting-calc/commit/e7b5030) · cards [`2844333`](https://github.com/witsarutnook/penprinting-cards/commit/2844333) + [`cc570ed`](https://github.com/witsarutnook/penprinting-cards/commit/cc570ed). ทุก repo มี `app/fonts/` (11 ไฟล์ `.woff2` ชุดเดียวกับที่ `next/font/google` เคยดาวน์โหลด — sha256 ตรงกัน + `index.ts` + `README.md`); แต่ละ subset ประกาศชื่อตระกูลจริง `'Anuphan'` / `'Inter'` → CSS ที่ได้เป็น @font-face ชุดเดิม. `next build` ไม่ต่อเน็ตไป Google Fonts แล้ว = deploy ไม่ล้มเพราะ Google. CI ของ web + calc รัน `next build` ด้วยแล้ว
+> - **โลโก้ SVG** [`0f85214`](https://github.com/witsarutnook/penprinting-web/commit/0f85214) ตัวอักษร PENPRINTING เป็นเส้น (ไม่พึ่ง Times New Roman ในเครื่อง) · **icon** [`3d1192f`](https://github.com/witsarutnook/penprinting-web/commit/3d1192f) `/favicon.ico` + `/icon.svg` + `/apple-icon.png`
+> - **photobook a11y** [`662532b`](https://github.com/witsarutnook/penprintphotobook/commit/662532b) — `<main>` ทุกหน้า · ลิงก์รูป IG มีชื่อ · ตัวหนังสือราคาเข้มขึ้น → PageSpeed Accessibility 89 → 95 (Performance 88 → 90)
+> - **ผลงานจาก Facebook อีก 3 งาน (ปี 2568)** [`bf461fd`](https://github.com/witsarutnook/penprinting-web/commit/bf461fd): กล่องผีตาโขน Soft Power (3 ขนาด) · แฟ้ม A4 ของ ASIS · หนังสือสวดมนต์ A4 + A5 วัดบวรนิมิตร — `/portfolio` รวม 61 งาน; กล่องเข้าแกลเลอรีหน้าบรรจุภัณฑ์ด้วย. ชื่องาน / ลูกค้า / สเปก อ่านจากคำบรรยายโพสต์ + ตัวงานในรูป; ปี = ปีของโพสต์
+>
+> **ยืนยันแล้ว / ยังไม่ยืนยัน**
+> - ✅ **ฟอนต์ — ก่อน/หลังเหมือนกัน**: @font-face ที่ build ได้เทียบกับ build เดิม (dashboard ต่าง 0 กฎ; cards / calc ต่างเฉพาะช่วง latin-ext ที่ Google ขยายเอง). วัดใน Chrome: ความกว้าง + ความสูงบรรทัดของ 8 ข้อความ × 7 น้ำหนัก × 4 ชุดฟอนต์ — dashboard 224/224 และ cards 224/224 ตรงกับ production ก่อนแก้ · calc 112/112 · web ข้อความไทย / อังกฤษ / ตัวเลขตรง. **วัดซ้ำบน production หลัง deploy**: dashboard · cards · calc ได้ค่าเดิมทุกจุด
+> - ✅ dashboard: tsc + lint + 2,171 เทสต์ + build · smoke หลัง deploy เขียว (headSha `6790f14`) · `/track` บน production โหลดตระกูล `Anuphan` (หน้านั้นเขียน `font-family: Anuphan` ตรง ๆ) · ไฟล์ฟอนต์ 11 ไฟล์บนเว็บจริงตอบ 200 และ sha ตรงกับ repo (ทั้ง 4 เว็บ)
+> - ✅ Vercel deploy สำเร็จทุก repo บน commit ล่าสุด (web `c06bf9a` · photobook `662532b` · cards `cc570ed` · calc `e7b5030` · dashboard `6790f14`) · CI + IndexNow ของ web เขียว · CI + smoke ของ calc เขียว · `/favicon.ico` `/icon.svg` `/apple-icon.png` + รูปงานใหม่ 3 รูป ตอบ 200 · โลโก้บนเว็บจริงไม่มี `<text>` แล้ว
+> - ✅ โลโก้: render เดิม/ใหม่บน Mac ต่างเฉพาะขอบ anti-alias (ไม่เกิน 18 จาก 255)
+> - ❌ **ไม่ได้ login เข้า dashboard ดูหน้าใน** (board / orders / ใบสั่งงาน print / การ์ดติดตามงาน) หลังย้ายฟอนต์ — ตรวจที่ `/login` + `/track` + CSS + การวัด; ถ้าหน้าไหนตัวหนังสือดูแปลกให้แจ้ง
+> - ❌ cards: ไม่ได้เปิดหน้านามบัตรของลูกค้าจริง (ตรวจหน้าแรก) · ไม่มีมือถือจริง / Android (โลโก้, ฟอนต์) · PageSpeed ของ web ไม่ได้รันซ้ำหลัง commit ฟอนต์รอบสุดท้าย (ตัวเลข 95 วัดหลัง `6788ada`)
+>
+> **⚠️ ระหว่างทำ — สิ่งที่ผิดแล้วแก้ทัน** (บอกคุณนุ๊กในแชตแล้ว)
+> - รุ่นแรกของการย้ายฟอนต์ (cards [`2844333`](https://github.com/witsarutnook/penprinting-cards/commit/2844333) · calc [`74e555a`](https://github.com/witsarutnook/penprinting-calc/commit/74e555a) · web `ff252fd`) ให้แต่ละ subset เป็นตระกูลชื่อของตัวเอง. ตอนจะ commit dashboard พบว่า `/track` · ใบสั่งงาน (print) · การ์ดติดตามงาน เขียน `font-family: Anuphan` ตรง ๆ — รุ่นแรกจะทำให้สามหน้านั้นตกไปฟอนต์เครื่อง. **dashboard ไม่เคยได้รุ่นแรก** (จับได้ก่อน push); cards / calc มีรุ่นแรกอยู่บน production ~15 นาที, web ไม่กี่ชั่วโมง (เช้า 12/03) — สามโปรเจกต์นั้นไม่มีโค้ดเรียกชื่อฟอนต์ตรง ๆ และผลวัดตรงกับของเดิม จึงไม่มีผลที่มองเห็น. ทุกโปรเจกต์เป็นรุ่นชื่อตระกูลจริงแล้ว
+> - `.gitignore` ของ dashboard ignore `app/fonts/` มาตั้งแต่ scaffold → `git status` ไม่โชว์โฟลเดอร์ใหม่; ถ้า commit ตามที่เห็นจะ push โค้ดที่ import ไฟล์ซึ่งไม่อยู่ใน repo (deploy ล้ม). แคบ rule เป็น `app/fonts/Geist*.woff`
+>
+> **👉 รอคุณนุ๊ก** (เพิ่มจากรายการ 1–12 ของ entry 12/02 ข้างล่าง — ข้อ 9 เรื่องฟอนต์ปิดแล้ว)
+> 13. **photobook — สีป้ายหัวข้อเทา `#999`** เป็นข้อเดียวที่ PageSpeed ยังชี้ (contrast ≈ 2.85:1) — ทำให้เข้มขึ้นทั้งเว็บหรือคงไว้ตามดีไซน์
+> 14. **งานจาก Facebook ที่ยังไม่ได้นำมา**: งานแต่งที่มีชื่อบุคคล (รอคำยืนยันเรื่องความยินยอม — ข้อ 8) · "ถุงกรุงไทย" เป็นภาพโปรโมต ไม่ใช่รูปงาน จึงข้าม
+> 15. เช็ค Search Console ซ้ำ **กลาง–ปลาย ธ.ค. 2026** เทียบ baseline ใน entry 12/02
+>
+> **Lessons**: (1) ย้ายของจาก library ไปทำเอง ต้องถามว่า "ของเดิมให้อะไรที่โค้ดอื่นพึ่งอยู่โดยไม่ประกาศ" — ที่นี่คือ **ชื่อตระกูลฟอนต์** (Next 15 ไม่ hash ชื่อแล้ว โค้ดจึงเรียก `Anuphan` ตรง ๆ ได้); grep ชื่อฟอนต์ใน inline style ก่อนเลือกวิธี. (2) `git status` ที่ไม่โชว์ไฟล์ใหม่ = เช็ค `git check-ignore -v` ก่อน commit. (3) `diff a b | cut` ผ่าน rtk ตอบ "Files are identical" ทั้งที่ไฟล์ต่าง — เทียบไฟล์ใช้ `rtk proxy cmp` / `rtk proxy diff`. (4) entry animation ที่เริ่มจาก opacity 0 บนจอแรก = LCP ช้าใน lab ทั้งที่หน้าขึ้นเร็ว
+>
+> **Tests** (dashboard): 2,171 → 2,171 (ไม่มีโค้ดที่ต้องเทสต์เพิ่ม — เปลี่ยนเฉพาะการโหลดฟอนต์) · **Smoke หลัง deploy (ผูก headSha)**: dashboard `6790f14` ✅ · calc `e7b5030` ✅
+>
 > **Session 2026-12-02 (Mac, session ของ dashboard — เริ่ม 30 พ.ย., คู่ขนานกับ session "penprinting marketing web" ที่ entry ถัดลงไป) — ✅ ขั้นเพลทของ `/order` ยืนยันจากใบจริง (ช่างออฟเซ็ต) · 🔧 `/order` อ่านกระดาษที่เขียนโดยไม่มีคำว่า "กระดาษ" — live**
 >
 > **สิ่งที่ทำ** (คุณนุ๊กเลือก A จาก /session-start → แจ้งบั๊กกระดาษ → "เปิด Peak ใน Chrome ไปอ่านเองเลย" → "ใช้กฎตามที่เสนอเลย")
@@ -54,7 +84,7 @@
 > 6. **web — นโยบายความเป็นส่วนตัวไม่ตรงกับที่เว็บโหลดจริง** (Google Ads conversion, Sentry, FlipBuilder ไม่ได้ระบุ) → เพิ่มข้อความ + จะทำ banner ยินยอมหรือไม่
 > 7. **web — ตัวเลขขัดกันระหว่างหน้า**: ค่าเพลท 1,000-4,000 vs 1,000-1,500 บาท/สี · ปกแข็ง 7-15 vs 5-10 วัน · งานมาตรฐาน 3-5 vs 3-7 วัน · "คำนวณราคาออนไลน์" ที่ไม่มีลิงก์ไปเครื่องคำนวณ
 > 8. ของเล็ก: photobook "Est. 2018" vs รีวิวปี 2017 · เลขที่ "2/1" (photobook) vs "2" (เว็บหลัก) · ยังเขียน "Kerry" · web: ชื่อคู่บ่าวสาวใน `/portfolio` ได้รับความยินยอมหรือยัง
-> 9. **ฟอนต์ Anuphan / build ล้มสุ่ม** (ย่อหน้า ⚠️ ข้างบน) — จะให้ย้ายไปเก็บไฟล์ฟอนต์ใน repo หรือไม่ และจะทำกี่โปรเจกต์
+> 9. ~~ฟอนต์ Anuphan / build ล้มสุ่ม~~ ✅ **ทำแล้ว 2026-12-03** (คุณนุ๊กสั่ง "ทำข้อ 2 ทั้งหมดเลย") — ย้ายเข้า repo ครบ 4 โปรเจกต์ ดู entry 12/03 ข้างบน
 > 10. ~~ขอ index ใน Search Console~~ ✅ **ทำแล้ว 2026-12-02 บ่าย** (คุณนุ๊กสั่ง "กดขอ index ผ่าน Chrome ให้เลย") — ครบ 15 URL ทุกตัวขึ้น "Indexing requested": web `/about` `/portfolio` `/services/electronic` `/services/packaging` `/services/personal` + บทความ 5 ชิ้น (รวมบทความใหม่และบทความเข้าเล่ม) · photobook บทความ 3 ชิ้น + `/reviews` + `/wedding-guestbook`. เช็คผลในรายงาน Indexing ได้หลังราว 1–2 สัปดาห์
 > 11. **รับงานปริ้น / ถ่ายเอกสารแบบเดินเข้าร้านหรือไม่** — คำค้นกลุ่ม "ร้านปริ้นเอกสารใกล้ฉัน" รวม ~450 ครั้งใน 3 เดือน แทบไม่มีคลิก; ถ้ารับ ควรมีหน้ารองรับ ถ้าไม่รับ ปล่อยไว้
 > 12. **อ่านบทความใหม่หนึ่งรอบ** — https://penprinting.co/blog/perfect-binding-vs-section-sewn (ยังไม่มีคนตรวจเนื้อหานอกจาก Claude)
