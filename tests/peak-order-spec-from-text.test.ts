@@ -123,6 +123,27 @@ const ROWS: Array<[string, string, SpecFields]> = [
   ['49 the paper on a line of its own, with no "กระดาษ" before it — a real /order, 2026-11-30 (the paper field came out blank)',
     'แผ่นพับไขมันพอกตับ A4\nอาร์ตมัน 120g',
     { size: 'A4', paperInner: 'อาร์ตมัน 120g' }],
+  // Rows 50–57: real /order quotation lines from the production census of 2026-12-19 (spec §15).
+  ['50 the A size said again in millimetres, in parentheses — how the quotations are written since 2026-12-10 (the size field came out blank)',
+    'ใบปลิว T8\nขนาด A4 (210 x 297 มม.)\nพิมพ์ 4 สี หน้า-หลัง\nกระดาษปอนด์ 70 แกรม',
+    { size: 'A4', paperInner: 'ปอนด์ 70 แกรม', innerColor: '4สี' }],
+  ['51 the same, on the line that names a book',
+    'หนังสือสวดมนต์ ขนาด A4 (210 x 297 มม.)\nปกกระดาษอาร์ต 230 แกรม พิมพ์ 4 สี เคลือบเงา\nเนื้อในกระดาษถนอมสายตา 75 แกรม พิมพ์ 4 สี 3 หน้า และพิมพ์ 1 สี (ดำ) 120 หน้า\nเข้าเล่มไสกาว',
+    { size: 'A4', paperCover: 'อาร์ต 230 แกรม', paperInner: 'ถนอมสายตา 75 แกรม', coverColor: '4สี', coatGloss: true, glue: true }],
+  ['52 "ขนาดใส่ A4" is what the folder holds, not its size (the order was filled A4; the team corrected it to 12x8.5 นิ้ว)',
+    'แฟ้ม ขนาดใส่ A4\nกระดาษการ์ดอาร์ตหน้าเดียว 300g\nพิมพ์ 4 สี หน้าเดียว เคลือบเงา\nไดคัทตามแบบ',
+    { paperInner: 'การ์ดอาร์ตหน้าเดียว 300g', innerColor: '4สี', coatGloss: true }],
+  ['53 "1/3 A4" goes into the size as written (the owner\'s decision, 2026-12-19)',
+    'ใบปลิว Bonage ขนาด 1/3 A4\nพิมพ์ 4 สี หน้าหลัง กระดาษอาร์ต 120g',
+    { size: '1/3 A4', paperInner: 'อาร์ต 120g', innerColor: '4สี' }],
+  ['54 "1/3 A4" without "ขนาด"', 'ใบปลิว 1/3 A4 Bonage', { size: '1/3 A4' }],
+  ['55 "1/3A4" written as one word', 'ใบปลิว origani 1/3A4', { size: '1/3 A4' }],
+  ['56 an A size with another A size in parentheses is two sizes: blank, as before',
+    'แผ่นพับกรุงไทยคลังไฟฟ้า\nขนาด A3 (A4 4 หน้า)\nพิมพ์ 4 สี หน้าหลัง\nกระดาษปอนด์ 70g',
+    { paperInner: 'ปอนด์ 70g', innerColor: '4สี' }],
+  ['57 "ใส่" in the product name, then "ขนาด" and the box\'s own dimensions: read, as before',
+    'กล่องใส่ passport ขนาด 11.5x15x3 cm\nพิมพ์ 4 สี หน้าเดียว · กระดาษการ์ดอาร์ตหน้าเดียว 300g · ปริ้นดิจิตอล',
+    { size: '11.5x15x3', sizeUnit: 'ซม.', paperInner: 'การ์ดอาร์ตหน้าเดียว 300g', innerColor: '4สี', digital: true }],
 ];
 
 describe('specFromText — real quotation lines', () => {
@@ -177,10 +198,10 @@ describe('specFromText — look-alikes', () => {
 describe("specFromText — rules from คุณนุ๊ก's review of the real-line table (2026-11-18)", () => {
   it.each<[string, SpecFields]>([
     // ครึ่ง + an A size = the next A size; anything else halved or qualified stays blank
+    // ("ขนาด 1/3 A4" was blank here until 2026-12-19 — see the 2026-12-19 rules below)
     ['ขนาดครึ่ง A4', { size: 'A5' }],
     ['ขนาดครึ่งเอ 3', { size: 'A4' }],
     ['ขนาดครึ่ง 21x29.7 ซม.', {}],
-    ['ขนาด 1/3 A4', {}],
     // "N สี ทั้งเล่ม" outside a section = cover and inner; inside a section it is that section's colour
     ['หนังสือ A4 พิมพ์ 4 สี ทั้งเล่ม', { size: 'A4', coverColor: '4สี', innerColor: '4สี' }],
     ['พิมพ์ 4 สี ทั้งเล่ม\nปก พิมพ์ 1 สี', { innerColor: '4สี' }],
@@ -199,6 +220,138 @@ describe("specFromText — rules from คุณนุ๊ก's review of the real
   });
   it('summary names cover and inner when the whole book has one colour', () => {
     expect(specFromText('หนังสือ A4 พิมพ์ 4 สี ทั้งเล่ม').summary).toBe('ขนาด A4 · ปก 4สี · เนื้อใน 4สี');
+  });
+});
+
+// The size rules of 2026-12-19 (spec §15). The real lines behind them are rows 50–57 above.
+describe('specFromText — size rules of 2026-12-19', () => {
+  // An A size, then its own standard dimensions in parentheses = the same size said twice.
+  it.each<[string, SpecFields]>([
+    ['ขนาด A4 (210x297 มม.)', { size: 'A4' }],
+    ['ขนาด A4 (297 x 210 มม.)', { size: 'A4' }],
+    ['ขนาด A4 (21 x 29.7 ซม.)', { size: 'A4' }],
+    ['ขนาด A4 ( 210 × 297 mm )', { size: 'A4' }],
+    ['ขนาด A3 (297 x 420 มม.)', { size: 'A3' }],
+    ['ขนาด A5 (148 x 210 มม.)', { size: 'A5' }],
+    ['ขนาด A6 (10.5 x 14.8 cm)', { size: 'A6' }],
+    ['ขนาดเอ 4 (210 x 297 มม.)', { size: 'A4' }],
+    ['ขนาดครึ่ง A4 (148 x 210 มม.)', { size: 'A5' }],
+    ['ใบปลิว A4 (210 x 297 มม.) พิมพ์ 4 สี', { size: 'A4', innerColor: '4สี' }],
+  ])('said twice: %j', (d, expected) => {
+    expect(specFromText(d).fields).toEqual(expected);
+  });
+
+  // Anything else in the parentheses is a second size: blank, as before.
+  it.each<[string, string]>([
+    ['not the standard dimensions', 'ขนาด A4 (200 x 300 มม.)'],
+    ['nearly the standard dimensions', 'ขนาด A4 (210 x 296 มม.)'],
+    ["another A size's dimensions", 'ขนาด A5 (210 x 297 มม.)'],
+    ['the size before it was halved', 'ขนาดครึ่ง A4 (210 x 297 มม.)'],
+    ['centimetre numbers written as millimetres', 'ขนาด A4 (21 x 29.7 มม.)'],
+    ['millimetre numbers written as centimetres', 'ขนาด A4 (210 x 297 ซม.)'],
+    ['inches', 'ขนาด A4 (210 x 297 นิ้ว)'],
+    ['no unit', 'ขนาด A4 (210 x 297)'],
+    ['centimetre numbers with no unit', 'ขนาด A4 (21 x 29.7)'],
+    ['centimetre numbers in inches', 'ขนาด A4 (21 x 29.7 นิ้ว)'],
+    ['only the long side is right', 'ขนาด A4 (200 x 297 มม.)'],
+    ['three dimensions', 'ขนาด A4 (210 x 297 x 3 มม.)'],
+    ['no parentheses', 'ขนาด A4 210 x 297 มม.'],
+    ['a word before the dimensions', 'ขนาด A4 (กางออก 210 x 297 มม.)'],
+    ['a word after the dimensions', 'ขนาด A4 (210 x 297 มม. ก่อนพับ)'],
+    ['a word between the size and the parentheses', 'ขนาด A4 หรือ (210 x 297 มม.)'],
+    ['halved after the parentheses', 'ขนาด A4 (210 x 297 มม.) ครึ่งแผ่น'],
+    ['unfolded size', 'ขนาดกางออก A4 (210 x 297 มม.)'],
+    ['a second size after the parentheses', 'ขนาด A4 (210 x 297 มม.) หรือ A5'],
+    ['a second pair of parentheses', 'ขนาด A4 (210 x 297 มม.) (148 x 210 มม.)'],
+    ['another "ขนาด" that disagrees', 'ขนาด A4 (210 x 297 มม.)\nพร้อมซองขนาด 6.5x9 นิ้ว'],
+    ['the dimensions of the whole sheet after "1/3 A4"', 'ขนาด 1/3 A4 (210 x 297 มม.)'],
+    // not seen in a real quotation yet — no rule until one is
+    ['the dimensions first, the A size in parentheses', 'ขนาด 21x29.7 ซม. (A4)'],
+    ['the dimensions of "1/3 A4"', 'ขนาด 1/3 A4 (99 x 210 มม.)'],
+  ])('not said twice — %s', (_name, d) => {
+    expect(specFromText(d).fields).toEqual({});
+  });
+
+  // "ขนาดใส่ …", or "ใส่" right before the size: the size of what goes inside. For an A size,
+  // "ใส่" up to 15 characters before it is enough ("แฟ้มใส่เอกสาร A4" — the independent review, 2026-12-19).
+  it.each<[string, SpecFields]>([
+    ['ขนาดใส่ A4', {}],
+    ['แฟ้มใส่ A4 พิมพ์ 4 สี', { innerColor: '4สี' }],
+    ['ซองขนาดใส่เอกสาร A4', {}],
+    ['กล่องขนาดใส่ 9x5.5 ซม.', {}],
+    ['กล่องขนาดใส่ 2 ชิ้น 10x15 ซม.', {}],
+    ['กรอบรูปใส่ 4x6 นิ้ว', {}],
+    ['ซองใส่ 2 ใบ A4', {}],
+    ['ขนาดใส่ 1/3 A4', {}],
+    ['ขนาดใส่ครึ่ง A4', {}],
+    ['แฟ้มใส่เอกสาร A4', {}],
+    ['แฟ้มใส่เอกสาร A4 (210 x 297 มม.)', {}],
+    ['แฟ้มใส่เอกสารขนาด A4 (210 x 297 มม.)', {}],
+    ['แฟ้มสำหรับใส่เอกสาร A4 (210 x 297 มม.)', {}],
+    ['ซองใส่เอกสาร เอ 4', {}],
+    ['ซองใส่ใบปลิว 1/3 A4', {}],
+    // the window: 15 characters after "ใส่" / "ขนาดใส่", not 16
+    ['ใส่' + 'ก'.repeat(14) + ' A4', {}],
+    ['ใส่' + 'ก'.repeat(15) + ' A4', { size: 'A4' }],
+    ['ขนาดใส่' + 'ก'.repeat(14) + ' 9x5.5 ซม.', {}],
+    ['ขนาดใส่' + 'ก'.repeat(15) + ' 9x5.5 ซม.', { size: '9x5.5', sizeUnit: 'ซม.' }],
+    // dimensions after "ใส่ …" with no "ขนาดใส่" are the product's own; a second "ขนาด" starts again
+    ['กล่องใส่แก้ว 10x10x12 ซม.', { size: '10x10x12', sizeUnit: 'ซม.' }],
+    ['กล่องใส่นามบัตร ขนาด 9.5x6x2 ซม.', { size: '9.5x6x2', sizeUnit: 'ซม.' }],
+    ['กล่องขนาดใส่นามบัตร ขนาด 9.5x6x2 ซม.', { size: '9.5x6x2', sizeUnit: 'ซม.' }],
+  ])('what it holds: %j', (d, expected) => {
+    expect(specFromText(d).fields).toEqual(expected);
+  });
+
+  // "1/3" + an A size is copied into the size; every other fraction stays blank.
+  it.each<[string, SpecFields]>([
+    ['ขนาด 1/3 A4', { size: '1/3 A4' }],
+    ['ขนาด 1 / 3 A4', { size: '1/3 A4' }],
+    ['ขนาด 1/3 เอ 4', { size: '1/3 A4' }],
+    ['ขนาด 1/3 A5', { size: '1/3 A5' }],
+    ['ใบปลิว 1/3 A4\nพิมพ์ 4 สี 2 หน้า จำนวน 2 แบบ', { size: '1/3 A4', innerColor: '4สี' }],
+    ['ขนาด 1/3 A4\nพิมพ์ลง A4 แล้วตัด', { size: '1/3 A4' }],
+    ['ใบปลิว ขนาด 1/3A4\nพิมพ์ลงกระดาษ A4 แล้วตัด 3', { size: '1/3 A4' }],
+    ['ใบปลิว 1/3 A4\nพิมพ์ 4/4', { size: '1/3 A4' }],
+    ['พิมพ์ 4/4 ขนาด A4', { size: 'A4' }],
+    ['ขนาด 1/4 A4', {}],
+    ['ขนาด 2/3 A4', {}],
+    ['ขนาด 1/2 A4', {}],
+    ['ขนาด 11/3 A4', {}],
+    ['ขนาด 2 1/3 A4', {}],
+    ['ขนาด 2.1/3 A4', {}],
+    ['ส่ง 21/3A4', {}],
+    ['ขนาดกางออก 1/3 A4', {}],
+    ['ขนาดครึ่ง 1/3 A4', {}],
+    ['ขนาด 1/3 A4 ครึ่งแผ่น', {}],
+    ['ขนาด 1/3 A4 หรือ A5', {}],
+    ['ใบปลิว 1/3 A4 และ A4', {}],
+    ['ขนาด 1/3 A3+', {}],
+    ['ขนาด 1/3 21x29.7 ซม.', {}],
+    // a word between the fraction and the size: a part of that size, not read
+    ['ขนาด 1/3 ของ A4', {}],
+    ['ขนาด 1/3 ของกระดาษ A4 (210 x 297 มม.)', {}],
+    ['โฆษณา 1/3 หน้า A4', {}],
+    ['ขนาด 1/4 แผ่น A4', {}],
+    // a second fraction on the line is a choice
+    ['ขนาด 1/2 หรือ 1/3 A4', {}],
+    ['ขนาด 1/2, 1/3 A4', {}],
+    ['ขนาด 1/3 A4 หรือ 1/2', {}],
+    ['ใบปลิว 1/3 A4 พิมพ์ 4/4', {}],
+    // "1/3" inside a longer number, or "A" glued to something that is not "1/3"
+    ['ขนาด 5/1/3 A4', {}],
+    ['รหัส T3A4', {}],
+    ['13A4', {}],
+    ['หน้า/3A4', {}],
+    // another "ขนาด" that disagrees, or the third's own dimensions: two sizes
+    ['หนังสือ ขนาด A4\nแทรกคูปอง ขนาด 1/3 A4', {}],
+    ['ใบปลิว 1/3A4 (99 x 210 มม.)', {}],
+  ])('a third: %j', (d, expected) => {
+    expect(specFromText(d).fields).toEqual(expected);
+  });
+
+  it('the summary shows "1/3 A4" the way the size field holds it', () => {
+    expect(specFromText('ใบปลิว origani 1/3A4').summary).toBe('ขนาด 1/3 A4');
   });
 });
 

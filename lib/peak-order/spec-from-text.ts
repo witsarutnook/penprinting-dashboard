@@ -225,18 +225,56 @@ function readSegment(text: string, afterMarker: boolean, into: Bucket, whole: Se
 // ─── size ───────────────────────────────────────────────────────────
 
 /**
- * A3–A6 (not A3+), เอ 3–เอ 6 (a word of its own, or right after ขนาด / ครึ่ง),
- * and N x N [x N] with an optional unit. A number after "/" is part of a fraction;
- * `"` is inches only when no letter follows it.
+ * A3–A6 (not A3+; a word of its own, or glued to "1/3" — "1/3A4", seen in a real quotation),
+ * เอ 3–เอ 6 (a word of its own, or right after ขนาด / ครึ่ง), and N x N [x N] with an optional unit.
+ * A number after "/" is part of a fraction; `"` is inches only when no letter follows it.
  */
 const SIZE_TOKEN =
-  /(?<![A-Za-z0-9])A([3-6])(?![0-9A-Za-z+])|(?:(?<=ขนาด|ครึ่ง)|(?<![\u0E00-\u0E7F]))เอ\s?([3-6])(?!\d)|(?<![\d.\/])(\d+(?:\.\d+)?)\s*[x×*]\s*(?:สูง\s*)?(\d+(?:\.\d+)?)(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?\s*(ซม\.?|นิ้ว|มม\.?|"(?![\u0E00-\u0E7FA-Za-z])|(?:cm|mm|inch(?:es)?)(?![a-z])\.?)?/gi;
+  /(?:(?<![A-Za-z0-9])|(?<=1\s*\/\s*3))A([3-6])(?![0-9A-Za-z+])|(?:(?<=ขนาด|ครึ่ง)|(?<![\u0E00-\u0E7F]))เอ\s?([3-6])(?!\d)|(?<![\d.\/])(\d+(?:\.\d+)?)\s*[x×*]\s*(?:สูง\s*)?(\d+(?:\.\d+)?)(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?\s*(ซม\.?|นิ้ว|มม\.?|"(?![\u0E00-\u0E7FA-Za-z])|(?:cm|mm|inch(?:es)?)(?![a-z])\.?)?/gi;
 const SIZE_ANCHOR = /ขนาด[^\d\n]{0,15}$/;
 /** "ครึ่ง A4" = A5 (exact for A sizes). */
 const SIZE_HALF = /ครึ่ง\s*$/;
-/** Halved, unfolded or a fraction of a size: not read. */
-const SIZE_QUALIFIER = /(?:ครึ่ง(?:หน้า|แผ่น|ของ)?|กาง(?:ออก)?|\d\s*\/\s*\d)\s*$/;
+/**
+ * "1/3" right before an A size: the size is written "1/3 A4", the way the team types it
+ * (the owner's decision, 2026-12-19). Not part of a longer number ("11/3", "2 1/3", "2.1/3").
+ */
+const SIZE_THIRD = /(?<![\d.\/]\s*)1\s*\/\s*3\s*$/;
+/** Halved, unfolded or a fraction of a size ("1/4 A4", "1/3 ของ A4", "1/3 หน้า A4"): not read. */
+const SIZE_QUALIFIER =
+  /(?:ครึ่ง(?:หน้า|แผ่น|ของ)?|กาง(?:ออก)?|\d\s*\/\s*\d(?:\s*(?:ของ(?:กระดาษ)?|หน้า|แผ่น))?)\s*$/;
 const SIZE_QUALIFIER_AFTER = /^\s*ครึ่ง/;
+/** A fraction: with one more of these on its line, "1/3 A4" is one of a choice ("1/2 หรือ 1/3 A4"). */
+const FRACTION = /\d\s*\/\s*\d/;
+/**
+ * "ขนาดใส่ A4", "แฟ้มใส่ A4": the size of what the product holds, not the product's own. Not read.
+ * After "ขนาดใส่" the size may stand up to 15 characters on, unless "ขนาด" is written again
+ * ("กล่องขนาดใส่นามบัตร ขนาด 9.5x6x2 ซม." is the box's size).
+ */
+const SIZE_HOLDS = /(?:ขนาดใส่(?:(?!ขนาด).){0,15}|ใส่\s*)$/;
+/**
+ * An A size up to 15 characters after "ใส่" ("แฟ้มใส่เอกสาร A4", "… ใส่เอกสารขนาด A4") is what the
+ * product holds as well. Dimensions there are the product's own ("กล่องใส่ passport ขนาด 11.5x15x3 cm").
+ */
+const SIZE_HOLDS_A = /ใส่.{0,15}$/;
+/** The standard dimensions of the A sizes, in millimetres (short side, long side). */
+const A_SIZE_MM = new Map<string, readonly [number, number]>([
+  ['A3', [297, 420]],
+  ['A4', [210, 297]],
+  ['A5', [148, 210]],
+  ['A6', [105, 148]],
+]);
+/** What stands between an A size and its dimensions said again: "A4 (210 x 297 มม.)". */
+const SIZE_AGAIN_OPEN = /^\s*\(\s*$/;
+const SIZE_AGAIN_CLOSE = /^\s*\)/;
+
+/** Are `w` x `h` (in `unit`: มม. or ซม.) the standard dimensions of the A size `a`, either way round? */
+function isStandardSize(a: string, w: string, h: string, unit: string): boolean {
+  const mm = A_SIZE_MM.get(a);
+  const scale = unit === 'มม.' ? 1 : unit === 'ซม.' ? 10 : 0;
+  if (!mm || scale === 0) return false;
+  const [shortSide, longSide] = [Number(w) * scale, Number(h) * scale].sort((p, q) => p - q);
+  return Math.abs(shortSide - mm[0]) < 0.001 && Math.abs(longSide - mm[1]) < 0.001;
+}
 
 function sizeUnitOf(raw: string | undefined): string {
   const u = (raw ?? '').toLowerCase();
@@ -246,33 +284,63 @@ function sizeUnitOf(raw: string | undefined): string {
   return '';
 }
 
+interface SizeToken {
+  key: string;
+  value: string;
+  unit: string;
+  dim: boolean;
+  line: number;
+  anchored: boolean;
+  qualified: boolean;
+}
+
 /** Fills the size (and its unit) when the lines name exactly one. */
 function readSize(lines: string[], fields: SpecFields): void {
-  const tokens: Array<{
-    key: string;
-    value: string;
-    unit: string;
-    dim: boolean;
-    line: number;
-    anchored: boolean;
-    qualified: boolean;
-  }> = [];
+  const tokens: SizeToken[] = [];
   lines.forEach((line, n) => {
+    /** The size written before this one on the line, and where it ends. */
+    let last: { token: SizeToken; end: number } | null = null;
     for (const m of line.matchAll(SIZE_TOKEN)) {
-      const prefix = line.slice(0, m.index);
+      const end = m.index + m[0].length;
+      const after = line.slice(end);
       const a = m[1] ?? m[2];
-      const half = !!a && SIZE_HALF.test(prefix);
-      const value = a ? `A${half ? Number(a) + 1 : a}` : [m[3], m[4], m[5]].filter(Boolean).join('x');
       const unit = a ? '' : sizeUnitOf(m[6]);
-      tokens.push({
+      // "A4 (210 x 297 มม.)": the standard dimensions of the A size right before them, in parentheses
+      // of their own, are that size said again — not a second size. What follows the ")" follows the size.
+      if (!a && !m[5] && last && SIZE_AGAIN_OPEN.test(line.slice(last.end, m.index))) {
+        const close = SIZE_AGAIN_CLOSE.exec(after);
+        if (close && isStandardSize(last.token.value, m[3], m[4], unit)) {
+          if (SIZE_QUALIFIER_AFTER.test(after.slice(close[0].length))) last.token.qualified = true;
+          continue;
+        }
+      }
+      const third = a ? SIZE_THIRD.exec(line.slice(0, m.index)) : null;
+      /** What is written before the size (before its "1/3" too). */
+      const prefix = line.slice(0, third ? third.index : m.index);
+      /** "1/2 หรือ 1/3 A4", "1/3 A4 หรือ 1/2": a choice. */
+      const choice = !!third && (FRACTION.test(prefix) || FRACTION.test(after));
+      const half = !!a && !third && SIZE_HALF.test(prefix);
+      const value = !a
+        ? [m[3], m[4], m[5]].filter(Boolean).join('x')
+        : third
+          ? `1/3 A${a}`
+          : `A${half ? Number(a) + 1 : a}`;
+      const token: SizeToken = {
         key: `${value}|${unit}`,
         value,
         unit,
         dim: !a,
         line: n,
         anchored: SIZE_ANCHOR.test(prefix),
-        qualified: (!half && SIZE_QUALIFIER.test(prefix)) || SIZE_QUALIFIER_AFTER.test(line.slice(m.index + m[0].length)),
-      });
+        qualified:
+          (!half && SIZE_QUALIFIER.test(prefix)) ||
+          SIZE_HOLDS.test(prefix) ||
+          (!!a && SIZE_HOLDS_A.test(prefix)) ||
+          choice ||
+          SIZE_QUALIFIER_AFTER.test(after),
+      };
+      tokens.push(token);
+      last = { token, end };
     }
   });
   if (tokens.length === 0) return;
