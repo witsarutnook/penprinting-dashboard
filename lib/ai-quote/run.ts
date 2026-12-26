@@ -11,11 +11,13 @@ const MAX_TOOL_ROUNDS = 6;     // safety cap on the agentic loop
 // 4096 leaves room for thinking + a tool call + the reply; still well under the
 // streaming threshold. (Haiku 4.5, which doesn't think by default, was fine at 2048.)
 const MAX_TOKENS = 4096;
-// Sonnet 5.5 recalibrated the effort levels (same name ≠ same amount of
-// thinking as Sonnet 5), so the level is pinned rather than inherited from
-// the API default (`high`). `medium` is the documented starting point for
-// multistep tool use; `low` is the next thing to try if latency bites —
-// a prompt asking for "less thinking" has no effect at medium and up.
+// Effort levels are recalibrated from one Sonnet to the next (same name ≠ same
+// amount of thinking) and the API default moved from `high` (Sonnet 5.5) to
+// `medium` (Sonnet 5.6), so the level is pinned rather than inherited.
+// `medium` is the documented starting point for multistep tool use and the
+// level the customer eval ran at; `low` is the next thing to try if latency
+// bites. Thinking itself cannot be turned off on Sonnet 5.6 — `disabled` and
+// `between_tools` are a 400 — so depth is set here and nowhere else.
 const EFFORT = 'medium' as const;
 // A safeguard decline comes back as a normal 200 with stop_reason 'refusal'
 // and no text. Resending the same request cannot change the verdict, so

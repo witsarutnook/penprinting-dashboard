@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { requireSession } from '@/lib/route-helpers';
 import { runQuoteTurn, sanitizeHistory, shouldPersistTurn } from '@/lib/ai-quote/run';
+import { QUOTE_MODEL } from '@/lib/ai-quote/model';
 import { runComputeQuote } from '@/lib/ai-quote/tools';
 import { buildSystemPrompt } from '@/lib/ai-quote/prompt';
 import { createSession, loadSession, saveConversation, saveQuote, markEscalated } from '@/lib/ai-quote/db';
@@ -12,14 +13,10 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// Sonnet 5.5 for the quote engine (Sonnet 5 → 5.5 on 2026-10-08, same price;
-// Haiku 4.5 → Sonnet 5 on 2026-07-02). Haiku over-clarified — asked redundant
-// questions and lost to soft defaults, which took repeated hard-rule patches;
-// Sonnet follows the assume-and-disclose spec faithfully (preview smoke 4/4,
-// incl. the cover-color case that needed 3 Haiku patches). NOTE: the Sonnet
-// 5.x line runs adaptive thinking by default when `thinking` is unset (Haiku
-// didn't) — MAX_TOKENS + the pinned effort level live in run.ts.
-const MODEL = 'claude-sonnet-5-5';
+// The quote engine's model is named once, in lib/ai-quote/model.ts (shared with
+// the customer chat; its history and the eval a change must pass are noted
+// there). The Sonnet 5.x line runs adaptive thinking when `thinking` is unset
+// — MAX_TOKENS and the pinned effort level live in run.ts.
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const session = await requireSession(['admin', 'sales']);
@@ -55,7 +52,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     out = await runQuoteTurn(
       { history, userMessage },
-      { client, compute: (inp) => runComputeQuote(inp, { url: quoteUrl, token: quoteToken }), systemPrompt: buildSystemPrompt(), model: MODEL },
+      { client, compute: (inp) => runComputeQuote(inp, { url: quoteUrl, token: quoteToken }), systemPrompt: buildSystemPrompt(), model: QUOTE_MODEL },
     );
   } catch (err) {
     // Log full detail server-side (Sentry/console); never echo backend error

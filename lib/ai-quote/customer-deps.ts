@@ -8,6 +8,7 @@ import 'server-only';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { CustomerAiDeps } from './webhook-router';
 import { runQuoteTurn, sanitizeHistory } from './run';
+import { QUOTE_MODEL } from './model';
 import { runComputeQuote, type ComputeQuoteOutcome } from './tools';
 import { buildCustomerSystemPrompt } from './prompt-customer';
 import { buildEscalationFlex } from './escalation-flex';
@@ -18,11 +19,9 @@ import { checkRateLimit } from '@/lib/rate-limit';
 
 export type CustomerChannel = 'line' | 'messenger';
 
-// Same engine decision as the staff route (Sonnet 5.5 since 2026-10-08):
-// Sonnet quote engine, Haiku 4.5 stays on the slip-vision gate (its
-// max_tokens: 8 verdict would be eaten by Haiku 5.5's default thinking).
-// See app/api/ai-quote/route.ts.
-const MODEL = 'claude-sonnet-5-5';
+// The quote engine's model is named once, in ./model (shared with the staff
+// route). Haiku 4.5 stays on the slip-vision gate (its max_tokens: 8 verdict
+// would be eaten by Haiku 5.5's default thinking).
 const AI_RATE_LIMIT = { limit: 30, windowSec: 3600 };   // spec §6 / 1c §2 — per channel user id
 
 /** Rate-limit key per channel user. The prefixes are live counter state in the
@@ -137,7 +136,7 @@ export function buildCustomerAiDeps(opts: {
         // sanitizeHistory caps replayed turns (chat conversations grow every
         // turn); slice(0,4000) mirrors the staff route's message cap (M2).
         { history: sanitizeHistory(history), userMessage: userMessage.slice(0, 4000) },
-        { client: anthropic, compute: async (inp) => roundOutcomeForCustomer(await runComputeQuote(inp, { url: quoteUrl, token: quoteToken })), systemPrompt: buildCustomerSystemPrompt(), model: MODEL },
+        { client: anthropic, compute: async (inp) => roundOutcomeForCustomer(await runComputeQuote(inp, { url: quoteUrl, token: quoteToken })), systemPrompt: buildCustomerSystemPrompt(), model: QUOTE_MODEL },
       ),
     buildEscalationFlex,
     // Escalation always pushes to the staff LINE group — even for Messenger

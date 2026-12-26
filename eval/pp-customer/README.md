@@ -10,7 +10,7 @@
 # 1) calc API local (tool ของแอป) — preview_start "calc-dev" หรือ:
 #    (cd ../print-calculator-next && QUOTE_API_TOKEN=test npx next dev -p 3100)
 # 2) key ใน .env.eval.local (gitignored):  ANTHROPIC_API_KEY=sk-ant-...
-# 3) baseline (Sonnet 5.5 = prod):
+# 3) baseline (รอบแรก: Sonnet 5.5 — production ตั้งแต่ 2026-12-26 คือ Sonnet 5.6, ดู Round 4):
 node --env-file=.env.eval.local --import tsx --conditions=react-server \
   eval/pp-customer/run-eval.mjs --flow .claude/hillclimb/pp-customer \
   --variant baseline --model claude-sonnet-5-5 --reps 2
@@ -53,3 +53,17 @@ Perf: `latency_s` (ทั้งเทิร์นรวม tool) · `tool_calls`
 ## Round 3 (2026-11-09) — prompt v3 → v4
 
 ที่มา: แชต LINE จริง 11/09 — ลูกค้าถาม "พิมพ์ มากกว่า 1000 ใบ ลดราคามั้ยคะ" หลังได้ราคาใบปลิว → v3 อ่านเป็นขอส่วนลด → วลีส่งต่อ → router ปิดโหมด AI → คำถามถัดไป "ถ้า พิมพ์ 2000 ใบราคาเท่าไหร่" ต้องให้คนตอบ ทั้งที่ `compute_quote` คิดตามจำนวนได้อยู่แล้ว. แก้ prompt จุดเดียว (หัวข้อ "ถามราคาตามจำนวน ≠ ขอส่วนลด"): มีจำนวนใหม่ → เรียก tool สเปกเดิม · ไม่มีจำนวน → ประโยคคงที่ถามจำนวน (ชี้ "คุยกับทีมงาน" สำหรับส่วนลดพิเศษ · ห้ามมีวลีส่งต่อ) · ขอลดเฉย ๆ + นามบัตรทุกแบบ ยังส่งต่อ. เพิ่ม synthetic 5 เคส → **82 เคส** (164 แถว/variant). ลำดับ: baseline 5 เคสใหม่ด้วย prompt v3 (approve #1 `8eb283dcd29a`) → prompt v4 → pilot 9 เคส = เป้า 5 + guard 4 จากกฎข้างเคียง (s27-t4 ขอลดเฉย ๆ · s32-t2 · s47-t4 ราคาตามจำนวน · synth-leadtime-followup ประโยคคงที่) (approve #2 `51054697297f`) 18/18 → full run (resume ข้าม pilot). ผล: baseline **131/164 (79.9%)** → **v4 163/164 (99.4%)** paired +19.5 จุด CI [11.4, 27.6] · better 19 / worse 0 · เป้า noqty 0/2→2/2, qty+คำว่า "ลดราคา" 0/2→2/2, อีก 3 เคส 2/2 คงเดิม · เคสตกเดียว s106-t4 rep0 (คำ "ระบบ" ในประโยคส่งต่อปกแข็ง — นอก v4 edit, ตระกูลเดียวกับ M4 ที่ defer) · s28-t2 ที่ v3 flake กลับมา 2/2 → **ship v4**. Cost ≈ $5.04/รอบ รวมกรรมการ (app $1.69). รายละเอียดใน `.claude/hillclimb/pp-customer/v4/change.md`. บทเรียนใน PATTERNS §11.6.
+
+## Round 4 (2026-12-26) — ย้ายรุ่น Sonnet 5.5 → Sonnet 5.6 (v5 → v8)
+
+ที่มา: คุณนุ๊กขอปรับน้อง PP ตามรุ่นใหม่. ลำดับที่ใช้ (ใช้ซ้ำได้กับรุ่นถัดไป):
+
+1. **รันรุ่นใหม่ด้วย `--model` ก่อนแตะโค้ด** — harness sha ไม่เปลี่ยน จึงไม่ต้อง approve: `--variant v5 --model claude-sonnet-5-6 --reps 2` (prompt เดิม) → เทียบกับ variant ที่ ship ล่าสุดด้วย `node eval/pp-customer/summarize.mjs <flow> --vs v4`
+2. v5 (prompt v4 บน 5.6) **ไม่ผ่านแบบเปลี่ยนได้เลย**: 158/164 เทียบ 163/164 — สองเคส 2/2 → 0/2 (คูณราคารวมข้ามแบบเอง · ตีราคากระดาษครีมโดยไม่ถามยืนยัน)
+3. คุณนุ๊กตัดสินนโยบายกระดาษครีม (ตีราคาเลยด้วย Green Read 75 แล้วบอกที่มา) → แก้ label 3 เคส + `regrade.mjs --write` ทุก variant (`regrade-2026-12-26.txt`): v4 = 159/164 · v5 = 161/164
+4. prompt 3 รอบ: v6 (กฎ 3 ข้อ) 162/164 แต่ s97-t0 2/2 → 0/2 · v7 (+ กฎห้ามเดาชนิดงาน แบบกว้าง) 163/164 แต่ s33-t0 2/2 → 1/2 จากกฎนั้นเอง · **v8 (กฎข้อ 4 แบบแคบ) 164/164** — เกณฑ์ผ่านเขียนไว้ใน `v8/change.md` ก่อนรัน, สองเคสอ่อนไหววัด 6 รอบ (6/6 ทั้งคู่)
+5. ship: `QUOTE_MODEL = 'claude-sonnet-5-6'` (`lib/ai-quote/model.ts`) + prompt v5
+
+ค่าใช้จ่ายทั้งรอบ $17.6 (4 full runs + pilots). รายละเอียดต่อ variant อยู่ใน `.claude/hillclimb/pp-customer/v5…v8/change.md`.
+
+**ผู้ช่วยตีราคาในแดชบอร์ด (staff prompt) ใช้รุ่นเดียวกันแต่ไม่อยู่ในชุดนี้** — ตอนย้ายรุ่นเช็คด้วยมือ 4 คำถาม เทียบ 5.5 กับ 5.6 (ตัวเลขเท่ากัน).

@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import type Anthropic from '@anthropic-ai/sdk';
 import { runQuoteTurn, detectEscalation, shouldPersistTurn, sanitizeHistory, stripChatMarkdown, mkTurn } from '@/lib/ai-quote/run';
+import { QUOTE_MODEL } from '@/lib/ai-quote/model';
 
 // Minimal fake Anthropic client: messages.create returns scripted responses.
 function fakeClient(responses: unknown[]) {
@@ -139,8 +140,8 @@ describe('runQuoteTurn', () => {
   });
 });
 
-// ── Sonnet 5.5 migration (2026-10-08) ─────────────────────────────────────
-// Two things the model swap changes at the request/response boundary:
+// ── Sonnet 5.5 migration (2026-10-08) · Sonnet 5.6 (2026-12-26) ────────────
+// Two things the 5.5 swap changed at the request/response boundary:
 // effort levels are recalibrated (so the level is set explicitly, not
 // inherited from the API default), and safeguard refusals arrive as a normal
 // 200 with stop_reason 'refusal' and no text — which used to fall through to
@@ -150,14 +151,31 @@ function createParams(client: Anthropic, call = 0): Record<string, unknown> {
   return (client.messages.create as unknown as { mock: { calls: unknown[][] } }).mock.calls[call][0] as Record<string, unknown>;
 }
 
-describe('runQuoteTurn — Sonnet 5.5 request shape', () => {
+describe('runQuoteTurn — Sonnet 5.x request shape', () => {
   it('sets output_config.effort explicitly (medium) — the recalibrated default is not a choice', async () => {
     const client = fakeClient([finalMsg]);
     await runQuoteTurn(
       { history: [], userMessage: 'x' },
-      { client, compute: vi.fn(), systemPrompt: 'SYS', model: 'claude-sonnet-5-5' },
+      { client, compute: vi.fn(), systemPrompt: 'SYS', model: QUOTE_MODEL },
     );
     expect(createParams(client).output_config).toEqual({ effort: 'medium' });
+  });
+
+  // Sonnet 5.6 answers a 400 to every way of turning thinking off (`disabled`,
+  // `between_tools`, `budget_tokens`), to sampling parameters and to a forced
+  // tool choice. A 400 here is น้อง PP down for every customer, so the request
+  // stays free of all of them: thinking unset (adaptive), depth set by effort.
+  it('sends nothing Sonnet 5.6 rejects: no thinking switch, no sampling parameters, no forced tool choice', async () => {
+    const client = fakeClient([finalMsg]);
+    await runQuoteTurn(
+      { history: [], userMessage: 'x' },
+      { client, compute: vi.fn(), systemPrompt: 'SYS', model: QUOTE_MODEL },
+    );
+    const params = createParams(client);
+    expect(params.model).toBe(QUOTE_MODEL);
+    for (const field of ['thinking', 'temperature', 'top_p', 'top_k', 'tool_choice']) {
+      expect(params, field).not.toHaveProperty(field);
+    }
   });
 
   it('a safeguard refusal hands off to the team (escalated) instead of the generic retry copy — compute never runs', async () => {
@@ -170,7 +188,7 @@ describe('runQuoteTurn — Sonnet 5.5 request shape', () => {
     const compute = vi.fn();
     const out = await runQuoteTurn(
       { history: [], userMessage: 'x' },
-      { client, compute, systemPrompt: 'SYS', model: 'claude-sonnet-5-5' },
+      { client, compute, systemPrompt: 'SYS', model: QUOTE_MODEL },
     );
     expect(client.messages.create).toHaveBeenCalledTimes(1); // the loop stops on a refusal
     expect(compute).not.toHaveBeenCalled();

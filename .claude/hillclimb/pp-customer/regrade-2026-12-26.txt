@@ -1,0 +1,44 @@
+regrade 2026-12-26 — labels changed for the Sonnet 5.6 round (see v6/change.md):
+  s92-t4   ask → quote with Green Read 75 + the reply names the paper (owner's policy 2026-12-26: cream inner paper, weight unknown → quote at once and say what it was priced from)
+  s103-t10 calls pin qty 100 (several designs → priced per design, no self-computed grand total)
+  s107-t0  mustAsk also accepts the Thai paper names (ปอนด์ 70 / ปอนด์ 80 / ถนอมสายตา 75)
+hard metrics re-scored from saved traces; judge metrics and usage kept. Applied to every variant:
+--- baseline
+s103-t10 rep0: pass 1→0, tool_spec 1→0
+s103-t10 rep1: pass 1→0, tool_spec 1→0
+s92-t4 rep0: pass 1→0, outcome 1→0, tool_spec 1→0
+s92-t4 rep1: pass 1→0, outcome 1→0, tool_spec 1→0
+baseline: 4 row(s) changed · pass 131/164 → 127/164
+wrote .claude/hillclimb/pp-customer/baseline/results.jsonl
+--- v1
+s92-t4 rep0: pass 0→1, outcome 0→1, tool_spec 0→1
+s92-t4 rep1: pass 0→1, outcome 0→1, tool_spec 0→1
+v1: 2 row(s) changed · pass 115/136 → 117/136
+wrote .claude/hillclimb/pp-customer/v1/results.jsonl
+--- v2
+s103-t10 rep0: pass 1→0, tool_spec 1→0
+s103-t10 rep1: pass 1→0, tool_spec 1→0
+s92-t4 rep0: pass 1→0, outcome 1→0, tool_spec 1→0
+s92-t4 rep1: pass 1→0, outcome 1→0, tool_spec 1→0
+v2: 4 row(s) changed · pass 151/154 → 147/154
+wrote .claude/hillclimb/pp-customer/v2/results.jsonl
+--- v3
+s103-t10 rep0: pass 1→0, tool_spec 1→0
+s103-t10 rep1: pass 1→0, tool_spec 1→0
+s92-t4 rep1: pass 1→0, outcome 1→0, tool_spec 1→0
+s92-t4 rep0: pass 1→0, outcome 1→0, tool_spec 1→0
+v3: 4 row(s) changed · pass 153/154 → 149/154
+wrote .claude/hillclimb/pp-customer/v3/results.jsonl
+--- v4
+s103-t10 rep0: pass 1→0, tool_spec 1→0
+s103-t10 rep1: pass 1→0, tool_spec 1→0
+s92-t4 rep1: pass 1→0, outcome 1→0, tool_spec 1→0
+s92-t4 rep0: pass 1→0, outcome 1→0, tool_spec 1→0
+v4: 4 row(s) changed · pass 163/164 → 159/164
+wrote .claude/hillclimb/pp-customer/v4/results.jsonl
+--- v5
+s107-t0 rep1: pass 0→1, asks 0→1
+s92-t4 rep1: pass 0→1, outcome 0→1, tool_spec 0→1
+s92-t4 rep0: pass 0→1, outcome 0→1, tool_spec 0→1
+v5: 3 row(s) changed · pass 158/164 → 161/164
+wrote .claude/hillclimb/pp-customer/v5/results.jsonl

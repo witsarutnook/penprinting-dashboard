@@ -98,6 +98,39 @@ describe('customer prompt — Green Read 75 alias (2026-07-24)', () => {
   });
 });
 
+// Sonnet 5.6 round (2026-12-26, eval variant v6). Sonnet 5.6 read prompt v4
+// differently from Sonnet 5.5 in three places (eval v5: s92-t4, s103-t10,
+// s28-t2). Each rule below is pinned so a later edit cannot drop it unseen.
+describe('customer prompt — Sonnet 5.6 round (2026-12-26)', () => {
+  it('cream inner paper with no weight is Green Read 75: quoted at once, and the 📋 line says so (owner, 2026-12-26)', () => {
+    expect(p).toMatch(/ครีม[^\n]*→ Green Read 75/);
+    expect(p).toMatch(/ครีม[^\n]*📋[^\n]*ถนอมสายตา 75 แกรม/);
+  });
+  it('the cream rule covers the inner paper of a book or notebook only', () => {
+    expect(p).toMatch(/เนื้อในหนังสือ\/สมุด[^\n]*ครีม/);
+  });
+  it('several designs of one job: the tool is called at the quantity per design and the reply gives the price per design', () => {
+    expect(p).toMatch(/หลายแบบ\/หลายภาพ[^\n]*จำนวนต่อแบบ/);
+  });
+  it('several designs: no grand total of its own — adding or multiplying across designs is the banned self-arithmetic', () => {
+    expect(p).toContain('ห้ามรวมยอดทุกแบบเอง');
+  });
+  it('correcting an earlier price does not repeat the old figure', () => {
+    expect(p).toContain('ไม่เอ่ยตัวเลขเดิมซ้ำ');
+  });
+  // eval v6: with the rules above in place, Sonnet 5.6 answered a context-free first
+  // message "แล้วถ้าไม่เคลือบล่ะครับ" with namecard prices (s97-t0, 2/2 → 0/2).
+  it('a first message that follows up on a job this conversation never had — no job type, no size, no quantity — gets the ask-for-details template, with no tool call', () => {
+    expect(p).toMatch(/ข้อความแรก[^\n]*ไม่มีทั้งชนิดงาน ขนาด และจำนวน[^\n]*แล้วถ้าไม่เคลือบล่ะ[^\n]*template[^\n]*ห้ามเรียกเครื่องมือ/);
+  });
+  // eval v7: a blanket "never read the job type from an attribute word" made a full spec
+  // list with no product word ("ขนาด A5 / 4 สี 2 หน้า / Art 130 / 1,000 ใบ") fall back to
+  // the template (s33-t0, 2/2 → 1/2). The rule stays scoped to the lone follow-up.
+  it('the no-context rule is not a blanket ban on reading the job from the specs', () => {
+    expect(p).not.toContain('ห้ามเดาชนิดงานจากคำบอกคุณสมบัติ');
+  });
+});
+
 // Same settled-answers rule as the staff prompt (Sonnet 5.5 smoke 2026-10-08):
 // a customer asking a second job must not get the first one re-quoted too.
 describe('settled answers (Sonnet 5.5 follow-up turns)', () => {
