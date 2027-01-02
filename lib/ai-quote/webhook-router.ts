@@ -12,7 +12,7 @@ import { priceTableImageMessage } from './price-tables';
 import type { LineModeRow } from './line-mode';
 import type { EscalationFlexInput } from './escalation-flex';
 import {
-  detectHumanRequest, detectOrderIntent, detectCustomerEscalation,
+  detectHumanRequest, detectOrderIntent, detectCustomerEscalation, detectModelOrderIntent,
   ROUNDS_NO_QUOTE_LIMIT, CUSTOMER_REPLY, CALENDAR_KIND_ASK, EXIT_TEXT, HINT_TEXT,
   RATE_LIMIT_TEXT, ERROR_TEXT, SEEDED_EXIT_HINT, detectPriceTableTopic, hintQuickReply,
   type TriggerType,
@@ -492,9 +492,23 @@ export async function handleInbound(m: InboundMessage, deps: HandleDeps): Promis
     await escalate('out_of_scope', persistedConv(out.reply), out.reply);
     return;
   }
-  // ③ วนหลายรอบไม่ได้ราคา — แทน reply ของ model ด้วยข้อความส่งต่อ
-  const rounds = out.quotes.length > 0 ? 0 : (mode?.roundsNoQuote ?? 0) + 1;
-  if (out.quotes.length === 0 && rounds >= ROUNDS_NO_QUOTE_LIMIT) {
+  // ⑤ model บอกลูกค้าว่าทีมขายรับเรื่องแล้ว — ข้อความรับเรื่องสั่งงานที่ prompt ให้ตอบตรงตัว
+  // (ลูกค้าจะสั่งงานที่แจ้งราคาแล้ว ด้วยถ้อยคำที่ ④ ไม่จับ) หรือสัญญาเองว่าทีมจะติดต่อกลับ
+  // (ตาข่ายรองรับ — prompt ห้ามไว้ แต่ถ้าหลุดมาก็คือบั๊กเดิม). ลูกค้าถูกบอกแล้วว่าจะมีคนติดต่อ
+  // ทีมขายจึงต้องได้รับแจ้งในเทิร์นนี้ (แชต 219, 2026-12-29: ไม่มีใครได้รับแจ้ง).
+  // ส่งข้อความของ model เอง (อาจมีราคาของเทิร์นนี้อยู่ด้วย). อยู่หลัง ②: ข้อความส่งต่อก็
+  // สัญญาว่าจะติดต่อกลับ และต้องรายงานเป็นงานนอกขอบเขต. อยู่ก่อน ③: ลูกค้าที่พร้อมสั่งไม่ใช่
+  // "คุยหลายรอบยังตีราคาไม่ได้".
+  if (detectModelOrderIntent(out.reply)) {
+    await escalate('order_intent', persistedConv(out.reply), out.reply);
+    return;
+  }
+  // ③ วนหลายรอบไม่ได้ราคา — แทน reply ของ model ด้วยข้อความส่งต่อ.
+  // "ได้ราคา" = quote หรือรูปตารางราคา: ปฏิทิน/บัตร PVC ตอบราคาด้วยตาราง ลูกค้าที่กดดู
+  // ตารางสลับแบบไปมาไม่ได้ติดขัด (แชต 223, 2026-12-31 — โดนส่งต่อตอนกดครั้งที่ 4).
+  const priced = out.quotes.length > 0 || out.priceTables.length > 0;
+  const rounds = priced ? 0 : (mode?.roundsNoQuote ?? 0) + 1;
+  if (!priced && rounds >= ROUNDS_NO_QUOTE_LIMIT) {
     await escalate('rounds', persistedConv(CUSTOMER_REPLY.rounds), CUSTOMER_REPLY.rounds);
     return;
   }

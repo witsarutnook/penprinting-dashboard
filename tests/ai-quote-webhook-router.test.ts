@@ -2,8 +2,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { routeInbound, handleInbound, parseTrackCommand, parseEnterAiSeed } from '@/lib/ai-quote/webhook-router';
 import { OrderNotFoundError } from '@/lib/postgres-errors';
-import { RATE_LIMIT_TEXT, ERROR_TEXT, SEEDED_EXIT_HINT, CALENDAR_KIND_ASK } from '@/lib/ai-quote/customer-triggers';
+import { RATE_LIMIT_TEXT, ERROR_TEXT, SEEDED_EXIT_HINT, CALENDAR_KIND_ASK, CUSTOMER_REPLY } from '@/lib/ai-quote/customer-triggers';
 import { INTRO_TEXT_SHORT, INTRO_QUICK_REPLIES, CALENDAR_KIND_QUICK_REPLIES } from '@/lib/ai-quote/intro-flex';
+import { REFUSAL_HANDOFF } from '@/lib/ai-quote/run';
 import type { InboundMessage } from '@/lib/ai-quote/channels/types';
 
 const base = { channel: 'line' as const, channelUserId: 'U1', replyToken: 'rt' };
@@ -663,6 +664,156 @@ describe('handleInbound — 1b-B escalation triggers (spec §4)', () => {
     await handleInbound(text1on1('โบรชัวร์ 1000 ใบ'), deps as never);
     expect(calls).not.toContain('status:escalated');
     expect(touched[0]).toMatchObject({ roundsNoQuote: 0 });
+  });
+  // A price table IS the price for calendar / PVC — a turn that shows one is a priced
+  // turn, same as a quote. Before 2027-01-02 it counted as a "no quote" round, so a
+  // customer comparing two calendar tables was handed off on the 4th tap (chat 223).
+  it('a price-table turn resets the round counter: at rounds=3 the customer gets the table, not the hand-off', async () => {
+    const touched: unknown[] = [];
+    const { ai, calls } = stubAi({
+      loadMode: async () => ({ ...ACTIVE_MODE, roundsNoQuote: 3 }),
+      touchMode: async (_uid: string, patch: unknown) => { touched.push(patch); },
+      runTurn: async () => ({ reply: '📊 ตารางราคาปฏิทินแขวนอยู่ด้านบนนะคะ\nรับขนาด 10.5x15 หรือ 15x21 นิ้ว และกี่ชุดดีคะ 😊', quotes: [], escalated: false, priceTables: ['calendar_hanging'], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('ปฏิทินแขวน'), deps as never);
+    expect(calls).not.toContain('status:escalated');
+    expect(calls).not.toContain('exit');
+    expect(calls).not.toContain('push-staff');
+    const sent = replies[0] as unknown[];
+    expect(sent[0]).toMatchObject({ type: 'image', originalContentUrl: expect.stringContaining('calendar_hanging.jpg') });
+    expect(String(sent[1])).toContain('ตารางราคาปฏิทินแขวน');
+    expect(touched[0]).toMatchObject({ roundsNoQuote: 0 });
+  });
+  it('chat 223 replay — ปฏิทิน → แขวน → จีน → แขวน: browsing the calendar tables never hands off', async () => {
+    // Stateful mode row, so the counter carries across the four webhook calls the way
+    // ai_quote_line_modes does. The 4th turn is the hard case: the แขวน table is already
+    // in the history, so the model answers in text without sending the image again.
+    let rounds = 0;
+    const table: Record<string, string> = { 'ปฏิทินแขวน': 'calendar_hanging', 'ปฏิทินจีน': 'calendar_chinese' };
+    const shown = new Set<string>();
+    const { ai, calls } = stubAi({
+      loadMode: async () => ({ ...ACTIVE_MODE, roundsNoQuote: rounds }),
+      touchMode: async (_uid: string, patch: { roundsNoQuote?: number | null }) => { if (typeof patch.roundsNoQuote === 'number') rounds = patch.roundsNoQuote; },
+      runTurn: async (_conv: unknown, text: string) => {
+        const first = !shown.has(text);
+        shown.add(text);
+        return { reply: `📊 ตารางราคา${text}อยู่ด้านบนนะคะ กี่ชุดดีคะ`, quotes: [], escalated: false, priceTables: first ? [table[text]] : [], newHistory: [] };
+      },
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    for (const t of ['ปฏิทิน', 'ปฏิทินแขวน', 'ปฏิทินจีน', 'ปฏิทินแขวน']) await handleInbound(text1on1(t), deps as never);
+    expect(calls).not.toContain('status:escalated');
+    expect(calls).not.toContain('exit');
+    expect(replies).toHaveLength(4);
+    expect(String(replies[3])).toContain('ตารางราคาปฏิทินแขวน');   // the model's answer, not the canned hand-off
+  });
+  it('③ still fires when the 4th round has neither a quote nor a price table', async () => {
+    const { ai, calls } = stubAi({
+      loadMode: async () => ({ ...ACTIVE_MODE, roundsNoQuote: 3 }),
+      runTurn: async () => ({ reply: 'ราคาอยู่ในตารางด้านบนค่ะ กี่ชุดดีคะ', quotes: [], escalated: false, priceTables: [], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('แล้วแบบอื่นล่ะ'), deps as never);
+    expect(calls).toEqual(expect.arrayContaining(['status:escalated', 'push-staff', 'exit']));
+    expect(String(replies[0])).toContain('ส่งต่อทีมงานแล้ว');
+  });
+  // ⑤ The model answered with the order-received reply. The customer has now been told the
+  // sales team has their order, so the sales team must be told on this same turn.
+  // Chat 219 (2026-12-29): "วันนี้สามารถสั่งงานได้เลยมั้ยคะ" got "ทีมขายจะติดต่อกลับ" and
+  // nobody was notified until the customer's next message hit the rounds limit 5 minutes
+  // later — labelled "คุยหลายรอบยังตีราคาไม่ได้". Six other chats (53, 70, 92, 120, 149, 203) never were.
+  it('⑤ model order-received reply: sales are notified as order_intent on that turn, mode exits, the customer gets the reply', async () => {
+    const flexInputs: unknown[] = [];
+    const saved: Array<Array<{ role: string; text: string }>> = [];
+    const { ai, calls } = stubAi({
+      loadLastQuote: async () => ({ productType: 'book', unitPrice: 117 }),
+      buildEscalationFlex: (input: unknown) => { flexInputs.push(input); return { type: 'flex', altText: 'ESCALATE' }; },
+      saveConversation: async (_id: number, conv: Array<{ role: string; text: string }>) => { calls.push('save-conv'); saved.push(conv); },
+      runTurn: async () => ({ reply: CUSTOMER_REPLY.order_intent, quotes: [], escalated: false, priceTables: [], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('วันนี้สามารถสั่งงานได้เลยมั้ยคะ'), deps as never);
+    expect(calls).toEqual(expect.arrayContaining(['status:กำลังติดตาม', 'push-staff', 'exit', 'save-conv']));
+    expect(calls).not.toContain('status:escalated');
+    expect(flexInputs[0]).toMatchObject({ trigger: 'order_intent', lastUserText: 'วันนี้สามารถสั่งงานได้เลยมั้ยคะ', lastQuote: { unitPrice: 117 } });
+    expect(replies).toEqual([CUSTOMER_REPLY.order_intent]);
+    expect(saved[0].slice(-2)).toEqual([
+      expect.objectContaining({ role: 'user', text: 'วันนี้สามารถสั่งงานได้เลยมั้ยคะ' }),
+      expect.objectContaining({ role: 'assistant', text: CUSTOMER_REPLY.order_intent }),
+    ]);
+  });
+  it('⑤ wins over ③: an order on the 4th no-quote round is reported as an order, not as "คุยหลายรอบยังตีราคาไม่ได้"', async () => {
+    const flexInputs: unknown[] = [];
+    const { ai, calls } = stubAi({
+      loadMode: async () => ({ ...ACTIVE_MODE, roundsNoQuote: 3 }),
+      buildEscalationFlex: (input: unknown) => { flexInputs.push(input); return { type: 'flex', altText: 'ESCALATE' }; },
+      runTurn: async () => ({ reply: CUSTOMER_REPLY.order_intent, quotes: [], escalated: false, priceTables: [], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('สั่งงานค่ะ ตามนี้ 1เล่มค่ะ'), deps as never);
+    expect(flexInputs).toHaveLength(1);
+    expect(flexInputs[0]).toMatchObject({ trigger: 'order_intent' });
+    expect(calls).toContain('status:กำลังติดตาม');
+    expect(replies).toEqual([CUSTOMER_REPLY.order_intent]);
+  });
+  it('⑤ with a quote on the same turn: sales are notified and the customer still gets the price text', async () => {
+    const reply = `💰 ใบปลิว A5 500 ใบ → ใบละ 5 บาท (ยังไม่รวม VAT 7%)\n${CUSTOMER_REPLY.order_intent}`;
+    const { ai, calls } = stubAi({
+      runTurn: async () => ({ reply, quotes: [QUOTE], escalated: false, priceTables: [], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('เปลี่ยนเป็น 500 ใบ แล้วสั่งได้เลยไหมคะ'), deps as never);
+    expect(calls).toEqual(expect.arrayContaining(['save-quote', 'status:กำลังติดตาม', 'push-staff', 'exit']));
+    expect(replies).toEqual([reply]);
+  });
+  it('⑤ safety net — chat 219 as it happened: the model promises a call-back in its own words and sales are notified on that turn', async () => {
+    const reply = 'ได้ค่ะ 😊 เดี๋ยวทีมขายจะติดต่อกลับเพื่อยืนยันราคาและรายละเอียดงานนะคะ\n\nระหว่างนี้เตรียมไฟล์เนื้อใน ไฟล์ปก และเบอร์ติดต่อไว้ได้เลยค่ะ 🙏';
+    const flexInputs: unknown[] = [];
+    const { ai, calls } = stubAi({
+      loadMode: async () => ({ ...ACTIVE_MODE, roundsNoQuote: 2 }),   // the state chat 219 was in
+      buildEscalationFlex: (input: unknown) => { flexInputs.push(input); return { type: 'flex', altText: 'ESCALATE' }; },
+      runTurn: async () => ({ reply, quotes: [], escalated: false, priceTables: [], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('วันนี้สามารถสั่งงานได้เลยมั้ยคะ'), deps as never);
+    expect(flexInputs[0]).toMatchObject({ trigger: 'order_intent', lastUserText: 'วันนี้สามารถสั่งงานได้เลยมั้ยคะ' });
+    expect(calls).toEqual(expect.arrayContaining(['status:กำลังติดตาม', 'push-staff', 'exit']));
+    expect(replies).toEqual([reply]);
+  });
+  it('② keeps its place before ⑤: a hand-off reply (which also promises a call-back) is reported as out_of_scope', async () => {
+    const flexInputs: unknown[] = [];
+    const { ai, calls } = stubAi({
+      buildEscalationFlex: (input: unknown) => { flexInputs.push(input); return { type: 'flex', altText: 'ESCALATE' }; },
+      runTurn: async () => ({ reply: 'งานแบบนี้ขอส่งต่อทีมงานประเมินราคาให้นะคะ เดี๋ยวทีมงานติดต่อกลับค่ะ 🙏', quotes: [], escalated: true, priceTables: [], newHistory: [] }),
+    });
+    const { deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('กล่องใส่สินค้า 500 ใบ'), deps as never);
+    expect(flexInputs).toHaveLength(1);
+    expect(flexInputs[0]).toMatchObject({ trigger: 'out_of_scope' });
+    expect(calls).toContain('status:escalated');
+    expect(calls).not.toContain('status:กำลังติดตาม');
+  });
+  it('② the engine\'s refusal hand-off ("ส่งต่อให้ทีมงาน") escalates: staff pushed, mode exited', async () => {
+    const { ai, calls } = stubAi({
+      runTurn: async () => ({ reply: REFUSAL_HANDOFF, quotes: [], escalated: true, priceTables: [], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('ข้อความที่รุ่นปฏิเสธ'), deps as never);
+    expect(calls).toEqual(expect.arrayContaining(['status:escalated', 'push-staff', 'exit']));
+    expect(replies).toEqual([REFUSAL_HANDOFF]);
+  });
+  it('a conditional mention of the sales team is not an order: nobody is notified and the customer stays in the mode', async () => {
+    const reply = 'ค่ะ 😊 ถ้าต้องการปรับสเปกหรือสอบถามราคางานอื่นเพิ่มเติม บอกน้อง PP ได้เลยนะคะ\nถ้าพร้อมสั่งงาน แจ้งได้เลยค่ะ ทีมขายจะติดต่อยืนยันราคาและรายละเอียดให้ค่ะ';
+    const { ai, calls } = stubAi({
+      runTurn: async () => ({ reply, quotes: [], escalated: false, priceTables: [], newHistory: [] }),
+    });
+    const { replies, deps } = stubDeps({ aiEnabled: true, aiCustomer: ai });
+    await handleInbound(text1on1('รับทราบค่ะ'), deps as never);
+    expect(calls).not.toContain('push-staff');
+    expect(calls).not.toContain('exit');
+    expect(calls.some((c) => c.startsWith('status:'))).toBe(false);
+    expect(replies).toEqual([reply]);
   });
   it('missing pushStaff (LINE_STAFF_GROUP_ID unset) still escalates + replies (degraded)', async () => {
     const { ai, calls } = stubAi({ pushStaff: null });

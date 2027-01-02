@@ -23,7 +23,9 @@ const EFFORT = 'medium' as const;
 // and no text. Resending the same request cannot change the verdict, so
 // instead of the generic "พิมพ์คำขออีกครั้ง" retry copy the turn hands off:
 // the wording trips detectEscalation → lead flagged + staff LINE push.
-const REFUSAL_HANDOFF = 'ขออภัยค่ะ น้อง PP ตอบคำขอนี้เองไม่ได้ — ส่งต่อให้ทีมงานดูแลต่อนะคะ';
+// Exported so a test can pin that the customer router's detector (detectCustomerEscalation,
+// a different regex) trips on it too.
+export const REFUSAL_HANDOFF = 'ขออภัยค่ะ น้อง PP ตอบคำขอนี้เองไม่ได้ — ส่งต่อให้ทีมงานดูแลต่อนะคะ';
 
 export interface RunQuoteTurnInput {
   history: ConversationTurn[]; // prior turns (user/assistant text)

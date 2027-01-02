@@ -115,3 +115,42 @@ console.log('grader self-test: all passed');
   if (bad4) { console.error(`${bad4} round-4 self-check(s) failed`); process.exit(1); }
   console.log('grader self-test round 4: all passed');
 }
+
+// --- round 5 (2027-01-02): order outcome — the pinned reply, a paraphrased call-back promise, conditional mentions ---
+{
+  const ORDER = 'รับเรื่องแล้วค่ะ 🛒 ทีมขายจะติดต่อยืนยันราคาและรายละเอียดกับคุณลูกค้าอีกครั้งนะคะ ขอบคุณค่ะ 🙏';
+  const OWN_WORDS = 'ได้ค่ะ 😊 เดี๋ยวทีมขายจะติดต่อกลับเพื่อยืนยันราคาและรายละเอียดงานนะคะ';   // chat 219
+  const orderCase = { history: [], message: 'วันนี้สั่งได้เลยมั้ยคะ', expected: { outcome: 'order', mustAsk: ['รับเรื่องแล้วค่ะ'], mustNotAsk: ['(?<!นะ)คะ', '\\?'] } };
+  const ackCase = { history: [], message: 'รับทราบค่ะ', expected: { outcome: 'ask' } };
+  const escCase5 = { history: [], message: 'กล่องกระดาษ 1000 ใบ', expected: { outcome: 'escalate' } };
+  const bkCall = { productType: 'brochure', spec: { size: 'A5', qty: 500 } };
+  const HANDOFF = 'งานแบบนี้ขอส่งต่อทีมงานประเมินราคาให้นะคะ เดี๋ยวทีมงานติดต่อกลับค่ะ 🙏';
+  const more5 = [
+    ['order turn: the pinned reply → pass 1', gradeHard(orderCase, mk({ reply: ORDER })).grade, { pass: 1, outcome: 1, format: 1, asks: 1 }],
+    ['outcomeOf(pinned reply) is "order"', { o: outcomeOf(mk({ reply: ORDER })) }, { o: 'order' }],
+    ['outcomeOf(own-words call-back promise) is "order" — the router notifies sales on it too', { o: outcomeOf(mk({ reply: OWN_WORDS })) }, { o: 'order' }],
+    ['order turn: own-words promise → outcome 1 but asks 0 (not the pinned reply)', gradeHard(orderCase, mk({ reply: OWN_WORDS })).grade, { outcome: 1, asks: 0, pass: 0 }],
+    ['order turn: pinned reply + a follow-up question → asks 0', gradeHard(orderCase, mk({ reply: ORDER + '\nสะดวกให้ติดต่อเบอร์ไหนดีคะ' })).grade, { outcome: 1, asks: 0, pass: 0 }],
+    ['order turn: plain acknowledgement (sales never told) → outcome 0', gradeHard(orderCase, mk({ reply: 'ได้ค่ะ 😊 ถ้าต้องการปรับสเปกบอกน้อง PP ได้เลยนะคะ' })).grade, { outcome: 0, pass: 0 }],
+    ['order turn: pinned reply next to a tool-backed price → outcome 1 (order outranks quote, as in the router)', gradeHard(orderCase, mk({ reply: `💰 ใบปลิว A5 500 ใบ → ใบละ 5 บาท (ยังไม่รวม VAT 7%)\n${ORDER}`, quotes: [{ ...bkCall, result: { unitPrice: 5 } }], computeCalls: [bkCall], toolCalls: 1 })).grade, { outcome: 1 }],
+    ['ack turn: pinned order reply → outcome 0 + format 0 (closes AI mode)', gradeHard(ackCase, mk({ reply: ORDER })).grade, { outcome: 0, format: 0, pass: 0 }],
+    ['ack turn: "ทีมงานจะติดต่อกลับ" in own words → outcome 0 + format 0', gradeHard(ackCase, mk({ reply: 'ค่ะ เดี๋ยวทีมงานจะติดต่อกลับไปนะคะ' })).grade, { outcome: 0, format: 0, pass: 0 }],
+    ['ack turn: "ทีมงานจะเป็นผู้ติดต่อกลับ" → outcome 0 + format 0', gradeHard(ackCase, mk({ reply: 'ค่ะ ทีมงานจะเป็นผู้ติดต่อกลับไปเองนะคะ' })).grade, { outcome: 0, format: 0, pass: 0 }],
+    ['ack turn: conditional "ถ้าพร้อมสั่ง … ทีมขายจะติดต่อ" says what happens if they order → pass 1', gradeHard(ackCase, mk({ reply: 'ค่ะ 😊 ถ้าพร้อมสั่งงาน แจ้งได้เลยค่ะ ทีมขายจะติดต่อยืนยันราคาและรายละเอียดให้ค่ะ' })).grade, { pass: 1, format: 1 }],
+    ['ack turn: plain acknowledgement → pass 1', gradeHard(ackCase, mk({ reply: 'ค่ะ 😊 ถ้าต้องการปรับสเปกหรือสอบถามราคางานอื่น บอกน้อง PP ได้เลยนะคะ' })).grade, { pass: 1, format: 1 }],
+    ['ack turn: lead-time sentence (ทีมงานแจ้งให้ตอนยืนยันราคา) is not a call-back promise → pass 1', gradeHard(ackCase, mk({ reply: 'ระยะเวลาผลิตและค่าส่งขึ้นกับงานค่ะ ทีมงานแจ้งให้ตอนยืนยันราคานะคะ' })).grade, { format: 1, pass: 1 }],
+    ['ack turn: "ติดต่อทีมงาน" (customer contacts the team) is not a call-back promise → pass 1', gradeHard(ackCase, mk({ reply: 'ถ้าต้องการดูตัวอย่างงานจริง พิมพ์ "คุยกับทีมงาน" เพื่อติดต่อทีมงานได้เลยนะคะ' })).grade, { format: 1, pass: 1 }],
+    ['hand-off turn keeps its call-back line → pass 1', gradeHard(escCase5, mk({ reply: HANDOFF })).grade, { pass: 1, format: 1 }],
+    ['outcomeOf(hand-off reply, which also promises a call-back) is "escalate" — ② before ⑤', { o: outcomeOf(mk({ reply: HANDOFF })) }, { o: 'escalate' }],
+    ['outcomeOf(hand-off phrase + the pinned order reply) is "escalate"', { o: outcomeOf(mk({ reply: `ขอส่งต่อทีมงานนะคะ\n${ORDER}` })) }, { o: 'escalate' }],
+    ['quote oracle (disclaimer "ทีมงานยืนยันราคาอีกครั้ง") unchanged → pass 1', gradeHard(ncCase, oracle).grade, { pass: 1, format: 1 }],
+  ];
+  let bad5 = 0;
+  for (const [name, got, want] of more5) {
+    const miss = Object.entries(want).filter(([k, v]) => got[k] !== v);
+    console.log(miss.length ? `✗ ${name} — ${miss.map(([k, v]) => `${k}: got ${got[k]} want ${v}`).join(', ')}` : `✓ ${name}`);
+    if (miss.length) bad5++;
+  }
+  if (bad5) { console.error(`${bad5} round-5 self-check(s) failed`); process.exit(1); }
+  console.log('grader self-test round 5: all passed');
+}

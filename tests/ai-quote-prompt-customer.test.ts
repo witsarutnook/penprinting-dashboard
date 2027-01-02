@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildCustomerSystemPrompt } from '@/lib/ai-quote/prompt-customer';
 import { VALID_PAPER_NAMES } from '@/lib/ai-quote/prompt';
-import { detectCustomerEscalation, detectHumanRequest } from '@/lib/ai-quote/customer-triggers';
+import { detectCustomerEscalation, detectHumanRequest, detectModelOrderIntent, CUSTOMER_REPLY, ORDER_RECEIVED_MARKER } from '@/lib/ai-quote/customer-triggers';
 
 const p = buildCustomerSystemPrompt();
 
@@ -397,6 +397,75 @@ describe('customer prompt — round-3 v4: volume question ≠ discount ask (2026
     expect(p).toMatch(/ลูกค้าขอต่อราคา\/ส่วนลดโดยไม่มีจำนวนใหม่/); // hand-off list entry is scoped the same way
   });
   it('prompt stays within the cap after v4', () => {
+    expect(p.split('\n').length).toBeLessThanOrEqual(185);
+  });
+});
+
+// 2027-01-02 (prompt v6): the order-received reply. Until now the prompt only said "tell the
+// customer the sales team will be in touch" — words with no side effect. From July to December
+// the model promised a call-back outright 9 times and the router notified nobody (chat 219 was
+// rescued by the rounds limit; chats 53, 70, 92, 120, 149, 203 never were). The reply is now one pinned sentence,
+// the same one trigger ④ sends, and the router notifies the sales team when it sees it (⑤).
+describe('customer prompt — order intent: the reply that notifies the sales team (2027-01-02)', () => {
+  const section = p.slice(p.indexOf('## เมื่อลูกค้าจะสั่งงานจริง'), p.indexOf('## ลูกค้าถามเวลาผลิต'));
+  it('the section exists and sits before the lead-time section', () => {
+    expect(section.length).toBeGreaterThan(0);
+    expect(section.startsWith('## เมื่อลูกค้าจะสั่งงานจริง')).toBe(true);
+  });
+  it('tells the model to send the order-received reply word for word, on its own line, and nothing else', () => {
+    expect(section.split('\n')).toContain(CUSTOMER_REPLY.order_intent);
+    expect(section).toMatch(/ตอบข้อความนี้ตรงตัวทุกตัวอักษรอย่างเดียว ไม่เรียกเครื่องมือ ห้ามแต่งเพิ่ม ห้ามถามต่อ/);
+  });
+  it('the pinned reply trips router detector ⑤ and is not a hand-off phrase for ②', () => {
+    expect(detectModelOrderIntent(CUSTOMER_REPLY.order_intent)).toBe(true);
+    expect(detectCustomerEscalation(0, CUSTOMER_REPLY.order_intent)).toBe(false);
+  });
+  it('both ways in need a price already given in this chat: saying they will order, or asking to order / send the file / pay now', () => {
+    expect(section).toMatch(/ใช้เมื่อบทสนทนานี้มีราคาที่น้อง PP แจ้งไปแล้ว และลูกค้าบอกว่าจะสั่งงานนั้นตามที่แจ้งราคา หรือถามว่าสั่ง \/ ส่งไฟล์ \/ ชำระเงินได้เลยไหม/);
+  });
+  it('the reply wins over the other fixed sentences when the same message also asks about lead time, shipping or files', () => {
+    expect(section).toMatch(/แม้ลูกค้าถามเรื่องอื่นมาด้วย \(เวลาผลิต ค่าส่ง ไฟล์งาน — ทีมขายตอบเอง\)/);
+  });
+  it('says what the reply does, and keeps the "no orders, payments or pickups" rule', () => {
+    expect(section).toMatch(/ทีมขายได้รับแจ้งทันที แล้วปิดโหมดตอบอัตโนมัติเหมือนข้อความส่งต่อ/);
+    expect(section).toMatch(/ห้ามรับออเดอร์ นัดชำระเงิน หรือนัดรับงานเอง/);
+  });
+  it('lists what is NOT an order: no price yet · picking an option or changing spec/quantity · asking ahead · acknowledging', () => {
+    expect(section).toMatch(/ยังไม่ใช่การสั่ง → ไม่ใช้ข้อความนี้ ทำตามกฎปกติ/);
+    expect(section).toMatch(/งานที่ยังไม่เคยแจ้งราคา[^\n]*= ขอราคา/);
+    expect(section).toMatch(/เลือกตัวเลือกที่น้อง PP ถาม หรือเปลี่ยนสเปก\/จำนวนจากที่แจ้งราคา = ตีราคาใหม่/);
+    expect(section).toMatch(/ถามข้อมูลล่วงหน้าก่อนตัดสินใจ = ตอบสั้น ๆ/);
+    // v7 (2027-01-02): on "โอเค" the v6 text re-ran the tool and re-announced the price 2 times in 6
+    // (the shipped prompt: 0 in 6) — an acknowledgement is not a request for a price.
+    expect(section).toMatch(/แค่รับทราบราคา = ตอบรับสั้น ๆ ไม่เรียกเครื่องมือ ไม่แจ้งราคาซ้ำ/);
+  });
+  it('bans promising a call-back outside the two replies that notify someone, says why, and says what is still fine', () => {
+    expect(section).toMatch(/ห้ามบอกว่าทีมขายหรือทีมงานจะติดต่อกลับ นอกจากในข้อความนี้และข้อความส่งต่อทีมงาน/);
+    expect(section).toMatch(/ทีมงานได้รับแจ้งจริงเฉพาะสองข้อความนี้/);
+    expect(section).toMatch(/บอกได้ว่าถ้าพร้อมสั่งให้แจ้งน้อง PP/);
+    expect(section).toMatch(/"ทีมงานยืนยันราคาอีกครั้ง" และ "ทีมงานแจ้งให้ตอนยืนยันราคา" ใช้ตามเดิม/);
+  });
+  it('the marker appears in the prompt once, inside the pinned reply', () => {
+    expect(p.split(ORDER_RECEIVED_MARKER).length - 1).toBe(1);
+  });
+  // The sentences the prompt pins for turns that notify nobody must not trip ⑤ — it
+  // closes the AI mode. (The hand-off example does promise a call-back; ② owns that turn.)
+  it('no fixed sentence of a turn that notifies nobody trips detector ⑤', () => {
+    const LEAD_TIME = 'ระยะเวลาผลิตและค่าส่งขึ้นกับงานค่ะ ทีมงานแจ้งให้ตอนยืนยันราคานะคะ';
+    const DISCLAIMER = 'ราคาประเมินเบื้องต้นนะคะ ทีมงานยืนยันราคาอีกครั้งค่ะ';
+    const VOLUME = 'ราคาต่อใบลดลงตามจำนวนค่ะ ต้องการประมาณกี่ใบคะ น้อง PP ตีราคาให้ได้เลย (ถ้าต้องการส่วนลดพิเศษ พิมพ์ "คุยกับทีมงาน" ได้เลยค่ะ)';
+    const CALENDAR = 'ทำได้ค่ะ 😊 แบบที่นิยมมี 3 แบบ: ปฏิทินจีน · ตั้งโต๊ะ 6x8 นิ้ว · แขวน รับแบบไหนดีคะ (ขนาดอื่นนอกจากนี้ ทีมงานคุยรายละเอียดให้ค่ะ)';
+    const TEMPLATE = 'น้อง PP รบกวนขอรายละเอียดงานหน่อยนะคะ';
+    for (const sentence of [LEAD_TIME, DISCLAIMER, VOLUME, CALENDAR, TEMPLATE]) {
+      expect(p, sentence).toContain(sentence);
+      expect(detectModelOrderIntent(sentence), sentence).toBe(false);
+    }
+  });
+  it('the section never tells the model to write the hand-off phrase', () => {
+    // "ข้อความส่งต่อทีมงาน" / "เหมือนข้อความส่งต่อ" name the other reply; nothing here instructs a hand-off.
+    expect(section.replace(/ข้อความส่งต่อทีมงาน/g, '')).not.toMatch(/ส่งต่อทีมงาน|ให้ทีมงานประเมิน/);
+  });
+  it('prompt stays within the cap after v6', () => {
     expect(p.split('\n').length).toBeLessThanOrEqual(185);
   });
 });

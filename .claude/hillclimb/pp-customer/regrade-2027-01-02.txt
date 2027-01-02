@@ -1,0 +1,8 @@
+# regrade 2027-01-02 — label regex fix: mustNotAsk 'ปก' → '(?<!ไม่รวม)ปก' in s27-t0 and s42-t0
+# "(ไม่รวมปก)" clarifies a page count; it is not a question about the cover. Seen on s27-t0 at the same rate on the shipped prompt (v8, 1 of 6) and on v9 (1 of 6).
+s27-t0 rep5: pass 0→1, asks 0→1
+v8: 1 row(s) changed · pass 196/210 → 197/210
+wrote .claude/hillclimb/pp-customer/v8/results.jsonl
+s27-t0 rep0: pass 0→1, asks 0→1
+v9: 1 row(s) changed · pass 211/214 → 212/214
+wrote .claude/hillclimb/pp-customer/v9/results.jsonl
